@@ -6,8 +6,8 @@ since grown into the project's working list: what the owner threw in
 along the way, what was found when each line was held to the code, and
 the owner's rulings. A box is ticked when the thing is built here. A line
 starting **Note** was added afterwards: what was found, and what it still
-needs. Last held to the code on 2026-11-26. What is still open is
-gathered at the end, under "Open now".
+needs. Last held to the code on 2026-11-26, and the key's section again
+on 2026-11-28. What is still open is gathered at the end, under "Open now".
 
 ## Handoff: Model-Context-Provider (MCP → Provider)
 
@@ -497,7 +497,11 @@ working goes on the second list unless the owner says otherwise.
 
 ### Owed
 
-Nothing, as of 2026-11-19. Still under "Not yet seen in a real client"
+As of 2026-11-28, the owner's next work here: the pin moved to a Willow
+with the key pair, the key pair's stage 3, and a page for `hide.txt`, with
+stage 2 (the ports) in Willow before or beside them. The order and what
+each touches is under "The key in an account of its own", at "What is
+left". Before that, nothing since 2026-11-19. Still under "Not yet seen in a real client"
 above, for whenever the owner is at the keys: the desktop dialog, a
 folder skill, `share_forward` and a correction, a job that travels,
 `stored`/`remove`/`archive`, and the `mail` and `sms` importers.
@@ -1283,7 +1287,7 @@ key pair, then signed network requests through it.
 **Two levels, 2026-11-27 (the owner: "user friendly, not so restrictive
 that they would immediately delete it").** Kart contains a job; what the
 Provider promises is smaller, that the box can't be reached. So:
-- *`hide-shell`, built, not yet on in a real session:* `doors/hide.py`
+- *`hide-shell`, built, and on in a real session 2026-11-28 (below):* `doors/hide.py`
   becomes `bwrap --dev-bind / /` with a tmpfs over each hidden folder and
   nothing readable over each hidden file; all else as the person's shell.
   Hidden: the box, the key, `BOX.runtime`, `hide.txt`'s paths (no default
@@ -1311,6 +1315,77 @@ Provider promises is smaller, that the box can't be reached. So:
   default where bubblewrap is there; a page for `hide.txt` on the seal page.
 - *A thing the tests showed:* the word guards allow `cat` of the record by
   its path (they block the key's); `hide-shell` is what covers the record.
+
+**`hide-shell` in a real Claude Code session, 2026-11-28 (the owner turned
+it on, then off; #15 and #16 merged).** Every command went through the
+door. The box and `BOX.runtime` were empty folders, the owner's vault of
+keys (named in their `hide.txt`) an empty folder, the key nothing; a write
+in home landed, the network answered, a write into this checkout was
+refused. `~/.ssh` and `~/.config/gh` stayed, as this level means them to.
+- *Found and fixed (#16):* the emptied folder still held the path to the
+  key as an empty file, since the key was covered a second time inside a
+  folder already gone. What is inside a hidden folder is left to it.
+- *Found and fixed (#16):* a session was told "2 things waiting on their
+  seal" at its start and said so for two days after both were sealed. Each
+  prompt now counts again (`holds_changed`, `BOX.runtime/holds-told.json`)
+  and speaks only where the count differs from what that session was told.
+  One `seals-waiting` run a prompt: 0.2 s on a 5,100-row record. A guard
+  on the record's size was tried and taken out: every prompt writes rows.
+- *Found, not fixed:* **a door already running keeps the pin it started
+  with.** After a repin, this session's MCP server (started two pins
+  before) refused every call with `willow_unpinned`, naming the old pinned
+  copy; `willow_pin.py check` passed and a seal page started that day was
+  right. `/mcp` reconnect puts it right. The refusal's `next` tells the
+  person to run `willow_pin.py check`, which says all is well: it should
+  say the door is older than the pin and to reconnect it.
+- *Still as it was:* a command under the door runs as `unpriv_bwrap`, so no
+  Kart job from an assistant's shell while it is on; `hide.txt` has no page.
+- *Still to decide:* on by default where bubblewrap is there.
+
+**The key pair, stage 1, is in Willow (willow-memory/Willow#405, merged
+2026-11-28 as `d8e3bca4`; not pinned here: the pin is still
+`5cb19cd746d4`).** What `kernel.py` has now, by its
+`docs/design/key-pair.md`:
+- Ed25519 in the standard library, with the one checking rule written
+  above (S < L, y < p, no small-order A or R, no cofactor, a public key of
+  prime order), held to RFC 8032 and to `vectors/ed25519.json` (122 cases
+  of the kernel's own making; the CCTV set has no licence file, so it was
+  not copied in);
+- two verbs, the person's own: `pair --box DIR --key FILE` writes the
+  public half as `pub` in `kernel.json`, makes `key` the private half's
+  file and keeps the HMAC secret as `old_key`; `rekey --box DIR` appends
+  one row that vouches for every seal and decline before it by row number,
+  after which `old_key` can go;
+- `seal` and `decline` on a paired box write a `sig` where they wrote a
+  `proof`; `sealed()` checks a signed row with `pub` alone. **A question,
+  `verify` and `out` on a box that is paired and rekeyed read no key.**
+  That is what account A, and a manager that asks every time, waited on;
+- a box that isn't paired is as it was, and a box whose settings name no
+  key still raises.
+Not in stage 1: the other four ports (they can't yet check a signed
+seal), the law's text (CONST-0-4), and a beat for a pair in `kernel.py
+test`.
+
+**What is left, in the order it has to go:**
+1. *Stage 2, Willow:* Go, TypeScript, Java, Rust and C# check a signed
+   seal by the same rule, held to `vectors/ed25519.json`; the law's text.
+2. *The pin here, to a Willow with the pair.* `kernel.py`'s hash moves and
+   nothing else this runtime runs. Then to look at, each with a test over a
+   paired box: every place that reads `key` from `kernel.json` (three in
+   `runtime.py`, `hide_places` among them, and two in `set_up.py`, which
+   says who can read the key): after `pair` it is still the secret half's
+   file, and `old_key` is a second secret to hide and to guard until
+   `rekey`; `backup`, which says it holds no key; the seal page and
+   `seal_prompt.py`, which run the kernel's `seal` as they did. None of
+   these was read against a paired box on 2026-11-28: this is where to
+   look, not what was found.
+3. *Stage 3, here:* the key where the assistant's account can't read it
+   (A to D above, now possible since only sealing reads it), a way for the
+   person to pair from `set_up.py` or the seal page, and what the design
+   page says stage 3 must not miss: **`kernel.json` has to be the
+   keyholder's to write**, or an assistant swaps `pub` for one of its own.
+4. *A page for `hide.txt`* on the seal page, and its word in `provider
+   hooks`.
 
 **The steps, for when sealing can cross** (not to follow yet: today they
 would stop the seal page and the desktop prompt from sealing). The person
