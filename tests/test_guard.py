@@ -235,6 +235,35 @@ def test_a_session_starts_with_a_count_of_what_waits_and_no_words(box):
     assert "1 thing waiting" in compact and "frost" not in compact
 
 
+def test_a_prompt_hears_the_count_again_only_when_it_has_changed(box):
+    """Seen 2026-11-28: a session told 2 at its start went on saying 2 after
+    the person had sealed both."""
+
+    def at_prompt(session="s1"):
+        got = runtime.call(box, "event", {"hook_event_name": "UserPromptSubmit",
+                           "prompt": "hello", "session_id": session}, door="hook")  # fmt: skip
+        return got.get("says", "")
+
+    start = {"hook_event_name": "SessionStart", "session_id": "s1"}
+    assert guard(box, start).stdout == "" and at_prompt() == ""
+    runtime.read(box, "when does the first frost come")
+    seal = runtime.propose(box)["seal"]
+    said = at_prompt()  # proposed since the session began: it hears once
+    assert "now holds 1 thing waiting" in said and "last told 0" in said
+    for word in ("frost", "October", "garden", "proposal:"):
+        assert word not in said
+    assert at_prompt() == ""
+    assert "now holds 1 thing" in at_prompt("s2")  # each session by its own
+    assert "1 thing waiting" in guard(box, start).stdout
+    runtime.later(box, seal)  # set aside, as sealed or declined: no longer owed
+    assert at_prompt().startswith("Nothing in the person's willow box waits")
+    assert at_prompt() == "" and at_prompt("") == ""
+    told = runtime.state(box) / "holds-told.json"
+    assert json.loads(told.read_text()) == {"s1": 0, "s2": 1}
+    guard(box, {"hook_event_name": "SessionEnd", "session_id": "s1"})
+    assert json.loads(told.read_text()) == {"s2": 1}
+
+
 def test_what_the_person_set_aside_is_not_counted(box):
     runtime.read(box, "when does the first frost come")
     runtime.later(box, runtime.propose(box)["seal"])

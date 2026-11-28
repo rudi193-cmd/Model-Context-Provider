@@ -2358,6 +2358,10 @@ def hide_places(box: Path) -> tuple[list[Path], list[Path]]:
     if isinstance(key, str):
         gone.append(Path(key).expanduser().resolve())
     gone = [g for g in dict.fromkeys(gone) if g.exists()]
+    # one inside a folder already gone is gone with it: covering it again
+    # would show where it was, by name, in the empty folder
+    over = [g for g in gone if g.is_dir()]
+    gone = [g for g in gone if not any(g != o and g.is_relative_to(o) for o in over)]
     held = [h.resolve() for h in (HERE, WILLOW)]
     return gone, [h for h in dict.fromkeys(held) if h.exists()]
 
@@ -2535,12 +2539,55 @@ def kart_shell(
 def holds_open(box: Path) -> str:
     """How much waits on the person's seal, as a count and nothing else: no
     claim, no words, no place. What they set aside isn't counted."""
-    n = sum(1 for w in waiting(box).get("waiting", []) if not w.get("later"))
+    n = held_open(box)
     if not n:
         return ""
     return (f"The person's willow box holds {n} thing{'s' * (n != 1)} waiting on "
             "their seal. Say so when it fits; only the person seals, and an "
             "assistant never does.")  # fmt: skip
+
+
+def held_open(box: Path) -> int:
+    """How many things wait on the person's seal, less what they set aside."""
+    return sum(1 for w in waiting(box).get("waiting", []) if not w.get("later"))
+
+
+def holds_told(box: Path, session, n: int | None = None) -> dict:
+    """What each session was last told waits, as a count. With n, this
+    session's is written; with a session and no n (its end), it is dropped."""
+    f = state(box) / "holds-told.json"
+    try:
+        told = json.loads(f.read_text())
+    except (OSError, ValueError):
+        told = {}
+    if not isinstance(session, str) or not session:
+        return told
+    if n is None:
+        if told.pop(session, None) is not None:
+            f.write_text(json.dumps(told, sort_keys=True))
+    else:
+        told[session] = n
+        f.write_text(json.dumps(told, sort_keys=True))
+    return told
+
+
+def holds_changed(box: Path, session) -> str:
+    """At a prompt: the count again, only where it is no longer what this
+    session was last told. A session told 2 at its start went on saying 2
+    after both were sealed (seen 2026-11-28); now the turn after hears."""
+    if not isinstance(session, str) or not session:
+        return ""
+    was, n = holds_told(box, None).get(session) or 0, held_open(box)
+    if n == was:
+        return ""
+    holds_told(box, session, n)
+    if not n:
+        return ("Nothing in the person's willow box waits on their seal now: what "
+                "this session was told of earlier no longer waits. Stop saying "
+                "it does.")  # fmt: skip
+    return (f"The person's willow box now holds {n} thing{'s' * (n != 1)} waiting "
+            f"on their seal, where this session was last told {was}. Say so "
+            "when it fits; only the person seals, and an assistant never does.")  # fmt: skip
 
 
 #: a note is read by the person before they keep it: no longer than that
@@ -4869,6 +4916,7 @@ def event(box: Path, sent) -> dict:
     says = []
     if name == "SessionEnd":
         grant_end(box, sent.get("session_id"))
+        holds_told(box, sent.get("session_id"))
         return {"state": "empty"}
     if name == "SessionStart":
         changed_at_start(box)  # a file deleted from the folder leaves its hole
@@ -4905,6 +4953,10 @@ def event(box: Path, sent) -> dict:
         if owed_now and name == "PreCompact":
             owed_now = ("Before this conversation is summarised: " + owed_now
                         + " Keep this in the summary.")  # fmt: skip
+        says += [owed_now] if owed_now else []
+        holds_told(box, sent.get("session_id"), held_open(box))
+    elif name == "UserPromptSubmit":
+        owed_now = holds_changed(box, sent.get("session_id"))
         says += [owed_now] if owed_now else []
     if says:
         return {"state": "handed", "says": "\n".join(says)}
