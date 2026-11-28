@@ -138,6 +138,13 @@ def test_what_is_gone_and_what_is_held(box, tmp_path, monkeypatch):
     assert f"--ro-bind /dev/null {tmp_path / 'one.txt'}" in text
     assert f"--ro-bind /dev/null {key}" in text
     assert text.index("--ro-bind " + str(runtime.HERE)) < text.index("--tmpfs")
+    # one inside a folder that is gone is not covered again, so no name shows
+    (tmp_path / "vault" / "deep").mkdir()
+    (tmp_path / "vault" / "deep" / "k").write_text("k\n")
+    (runtime.state(box) / "hide.txt").write_text("~/vault\n~/vault/deep/k\n")
+    assert tmp_path / "vault" in runtime.hide_places(box)[0]
+    assert tmp_path / "vault" / "deep" / "k" not in runtime.hide_places(box)[0]
+    assert "deep" not in " ".join(runtime.hide_argv(box, tmp_path, "ls")[0])
     # nothing runs in a folder that is gone, and the machine can't be
     assert runtime.hide_argv(box, tmp_path / "vault", "ls")[0] is None
     assert runtime.hide_argv(box, box, "ls")[0] is None

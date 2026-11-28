@@ -4,6 +4,16 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A session hears when what waits on your seal has changed.** It was told
+  the count once, at its start, and went on saying "2 things waiting" after
+  you had sealed both (seen 2026-11-28). Now each prompt counts again and
+  says so only where the count differs from what that session was last
+  told, with no claim, words or place, as before. Kept in
+  `BOX.runtime/holds-told.json`, a count a session, dropped at its end.
+- **hide-shell: a hidden file inside a hidden folder no longer shows its
+  name.** Run live on 2026-11-28, the emptied folder still held the path to
+  the key as an empty file, because the key was covered a second time. What
+  is inside a folder already gone is now left to that folder.
 - **hide-shell: the box gone from an assistant's shell, and nothing else
   changed.** `kart-shell` contains a command (no network, home read-only,
   a new /tmp), which is right for work you don't trust and too much to live
