@@ -411,3 +411,102 @@ def test_cursors_managed_hooks_are_written_for_its_administrators_file(
     assert set_up.CURSOR_MANAGED.read_text() == "{}"
     monkeypatch.setattr(set_up.sys, "platform", "darwin")
     assert set_up.write_cursor_managed(box)[0].startswith("refused")
+
+
+def test_the_keyholder_lines_are_printed_and_nothing_is_run_or_written(
+    box, monkeypatch
+):
+    """Way A: the key in an account of its own. Setup prints the person's
+    lines, in order, and runs none; the private half is made by the kernel's
+    own pair as the keyholder, so no line copies or opens a key."""
+    ran = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a))
+    before = sorted(p.name for p in box.parent.iterdir())
+    record = (box / "record.jsonl").read_bytes()
+    if not sys.platform.startswith("linux"):
+        assert setup.keyholder(box, "keeper")[0].startswith("refused")
+        return
+    lines = setup.keyholder(box, "keeper")
+    said = "\n".join(lines)
+    assert not ran and sorted(p.name for p in box.parent.iterdir()) == before
+    assert (box / "record.jsonl").read_bytes() == record
+    order = ["sudo useradd --system --no-create-home --shell /usr/sbin/nologin keeper",
+             "sudo usermod -aG", "-m 700 /var/lib/keeper", "chmod -R g+rwX",
+             "-exec chmod g+s", "sudo -u keeper", "pair --box", "--key /var/lib/keeper/key",
+             "rekey --box", "sudo chown keeper", "seal_page.py"]  # fmt: skip
+    at = [said.index(word) for word in order]
+    assert at == sorted(at), at
+    assert str(runtime.WILLOW / "kernel.py") in said and "--no-open" in said
+    key = json.loads((box / "kernel.json").read_text())["key"]
+    # the old key is named once, as what to put away, and no line reads or copies it
+    assert [ln for ln in lines if key in ln] == [
+        ln for ln in lines if "Your old key" in ln
+    ]
+    assert "NOPASSWD" not in said and "doesn't hold yet" in said
+
+
+def test_the_keyholder_lines_are_refused_for_a_bad_name_and_a_paired_box(box, tmp_path):
+    if not sys.platform.startswith("linux"):
+        return
+    for name in ("", "Keeper", "a b", "x;rm -rf ~", "-u", "9lives", "a" * 40):
+        assert setup.keyholder(box, name)[0].startswith("refused"), name
+    made = runtime.willow("kernel.py", "pair", "--box", str(box),
+                          "--key", str(tmp_path / "half"))  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    got = setup.keyholder(box, "keeper")
+    assert got[0].startswith("refused") and "already has a key pair" in got[0]
+    code, out = run("--box", box, "--keyholder", "keeper")
+    assert code == 2 and "already has a key pair" in out
+
+
+def test_setup_says_who_can_change_the_records_settings_once_it_matters(
+    box, tmp_path, monkeypatch
+):
+    """kernel.json names the public half every seal is checked by. Said only
+    where there is one, or the file is already out of reach; a file this
+    account can't write in a folder it can is still its to replace."""
+    name = "who can change your record's settings"
+
+    def row():
+        return next((r for r in setup.check(box) if r[0] == name), None)
+
+    assert row() is None  # no key pair: the key's own row says it all
+    made = runtime.willow("kernel.py", "pair", "--box", str(box),
+                          "--key", str(tmp_path / "half"))  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    assert row()[1] is None and "could put its own there" in row()[2]
+    if hasattr(os, "getuid"):
+        mine, real = {box, box / "kernel.json"}, os.access
+        cannot = set(mine)
+        monkeypatch.setattr(
+            os, "access",
+            lambda p, mode, **k: False if mode == os.W_OK and Path(p) in cannot
+            else real(p, mode, **k),
+        )  # fmt: skip
+        assert setup.settings_writer(box) == "another account"
+        assert row()[1] is True and "can't put a key of its own" in row()[2]
+        cannot.discard(box)  # the file another's, the folder still theirs
+        assert setup.settings_writer(box) == "this account"
+
+
+def test_a_box_two_accounts_share_is_written_for_its_group(box):
+    """A setgid box is one a keyholder seals in: what a door makes there, the
+    group can write. Any other box is left to the person's own umask."""
+    if not hasattr(os, "umask"):
+        return
+    was = os.umask(0o022)
+    try:
+        runtime.share_writes(box)
+        assert os.umask(0o022) == 0o022  # not shared: nothing changed
+        beside = runtime.state(box)
+        for d in (box, beside):
+            d.chmod(d.stat().st_mode | 0o2070)
+        if not box.stat().st_mode & 0o2000:  # a system that won't keep setgid
+            return
+        runtime.call(box, "hooks", {"off": ["hook-leaks"]}, door="pipe")
+        assert (beside / "hooks.txt").stat().st_mode & 0o060 == 0o060
+        assert os.umask(0o022) == 0o002
+        runtime.share_writes(box.parent / "no-box")  # nothing there: nothing changed
+        assert os.umask(0o022) == 0o022
+    finally:
+        os.umask(was)

@@ -21,12 +21,16 @@ record, and only when you name a model.
                                                   all, for its administrator's
                                                   file, and the line that
                                                   installs it
+    python set_up.py --box BOX --keyholder NAME   the lines that put your key in
+                                                  an account of its own, NAME,
+                                                  which seals; it runs none
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -115,6 +119,18 @@ def check(box: Path) -> list[tuple[str, bool | None, str]]:
                 "every command"
                 if reader == "this account" else
                 "can't be told here"))  # fmt: skip
+    settings = settings_writer(box)
+    if "pub" in cfg or settings == "another account":
+        out.append(("who can change your record's settings",
+                    None if settings != "another account" else True,
+                    "an account of its own: an assistant running as you can't put a "
+                    "key of its own in kernel.json"
+                    if settings == "another account" else
+                    "this account. Your record's seals are checked by the public half "
+                    "kernel.json names, so an assistant running as you could put its "
+                    "own there, or replace the file, its folder being yours to write"
+                    if settings == "this account" else
+                    "can't be told here"))  # fmt: skip
     writer = code_writer()
     out.append(("who can change this code", None if writer != "another account" else True,
                 "an account of its own: an assistant running as you can't change the doors"
@@ -339,6 +355,111 @@ def key_reader(key: Path) -> str:
     if st.st_uid == os.getuid() or os.access(key, os.R_OK):
         return "this account"
     return "another account"
+
+
+def settings_writer(box: Path) -> str:
+    """Who can change kernel.json, which names the public half every seal is
+    checked by: "this account" when it can write the file or the folder it
+    is in (a file in a folder you can write is yours to replace), "another
+    account" when neither, "" when it can't be told."""
+    f = box / "kernel.json"
+    if not hasattr(os, "getuid") or not f.is_file():
+        return ""
+    if os.access(f, os.W_OK) or os.access(box, os.W_OK):
+        return "this account"
+    return "another account"
+
+
+#: an account's name as useradd takes it
+ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,30}")
+
+
+def keyholder(box: Path, name: str) -> list[str]:
+    """The lines that put the key in an account of its own (way A): the
+    keyholder is made, joins the group of the record's folder, and is where
+    the kernel's own `pair` makes the private half, so it is never a file of
+    the person's; `rekey` crosses; from then the seal page runs as the
+    keyholder. Every line is the person's to run, in a terminal of their
+    own: this prints, and runs and writes nothing, and never opens a key."""
+    if not sys.platform.startswith("linux"):
+        return ["refused: these lines are written for Linux only so far; macOS and "
+                "Windows are in docs/OPEN.md, not built"]  # fmt: skip
+    if not ACCOUNT.fullmatch(name):
+        return [f"refused: {name!r} isn't a name an account can have: small letters, "
+                "digits, - and _, a letter first"]  # fmt: skip
+    box = box.resolve()
+    cfg = json.loads((box / "kernel.json").read_text())
+    if "pub" in cfg:
+        return ["refused: this record already has a key pair, and its private half is "
+                f"a file of this account's ({cfg.get('key')}). The kernel has no "
+                "command that hands a private half to another account, and a copy "
+                "of it would leave the first behind. Not built"]  # fmt: skip
+    import grp
+
+    group = grp.getgrgid(box.stat().st_gid).gr_name
+    q = shlex.quote
+    beside = box.parent / (box.name + ".runtime")  # runtime.state, making nothing
+    key = Path("/var/lib") / name / "key"
+    env = f"env WILLOW={q(str(Path(runtime.WILLOW_SOURCE).resolve()))}"
+    # -B: an account that isn't yours leaves no compiled files among yours
+    kernel = f"{q(sys.executable)} -B {q(str(runtime.WILLOW / 'kernel.py'))}"
+    page = f"{q(sys.executable)} -B {q(str(HERE / 'seal_page.py'))}"
+    both = q(str(box)) + (f" {q(str(beside))}" if beside.is_dir() else "")
+    return [
+        f"The lines that put your key in an account of its own, {name}. Nothing here",
+        "has run. Run each in a terminal of your own, in this order; the ones with",
+        "sudo ask for your password, which is the point: an assistant running as you",
+        "can't answer.",
+        "",
+        f"1. The account, with no way to sign in, in your group ({group}) so it can",
+        "   add to your record, and a folder only it can open:",
+        "",
+        f"    sudo useradd --system --no-create-home --shell /usr/sbin/nologin {name}",
+        f"    sudo usermod -aG {q(group)} {name}",
+        f"    sudo install -d -o {name} -g {name} -m 700 {q(str(key.parent))}",
+        "",
+        "2. Your record and what is kept beside it, written by both accounts from",
+        "   here on (your own files: no sudo):",
+        "",
+        f"    chmod -R g+rwX {both}",
+        f"    find {both} -type d -exec chmod g+s {{}} +",
+        "",
+        f"3. The key pair, made by the kernel as {name}: the private half is born in",
+        "   its folder and is never a file of yours:",
+        "",
+        f"    sudo -u {name} {kernel} pair --box {q(str(box))} --key {q(str(key))}",
+        "",
+        "4. The crossing, straight after 3 (between them nothing can be sealed), as",
+        "   the administrator, who alone can read both keys: every seal you made",
+        "   before is checked a last time and vouched for. Then your record's",
+        "   settings become the keyholder's to change:",
+        "",
+        f"    sudo {kernel} rekey --box {q(str(box))}",
+        f"    sudo chown {name} {q(str(box / 'kernel.json'))}",
+        f"    sudo chmod 644 {q(str(box / 'kernel.json'))}",
+        "",
+        f"5. Your old key ({cfg.get('key')}) proves nothing after step 4. Put it",
+        "   away or delete it yourself.",
+        "",
+        f"From then on, sealing is the seal page run as {name}; open the link it prints:",
+        "",
+        f"    sudo -u {name} {env} {page} --box {q(str(box))} --no-open",
+        "",
+        "What changes: questions, reports and everything a session does go on as",
+        "they did, reading no key. The seal page started from your own account, its",
+        "desktop launcher and the desktop dialog (ask-here) can no longer seal: they",
+        "run as you, and you can't read the key. That is what this is for.",
+        "",
+        "What it doesn't hold yet: the folder your record is in is still yours, so",
+        "an assistant running as you could replace kernel.json, or the whole folder,",
+        "with one naming a key of its own. Run setup again to see what it says of",
+        "your key and your record's settings. Steps 1 and 2 change nothing about",
+        "sealing; from step 3 on, a seal is the keyholder's.",
+        "",
+        f"If a line run as {name} says permission denied, {name} can't reach a folder",
+        "on the way to that file: this code, the Willow it runs, the Python named",
+        "above and your record each need to be readable by your group.",
+    ]
 
 
 def keys_reader(keys: list[Path]) -> str:
@@ -602,7 +723,7 @@ def main(argv: list[str]) -> int:
     opts, i = {}, 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--stack", "--box", "--write") and i + 1 < len(argv):
+        if a in ("--stack", "--box", "--write", "--keyholder") and i + 1 < len(argv):
             opts[a], i = argv[i + 1], i + 2
         elif a == "--model" and i + 2 < len(argv):
             opts[a], i = (argv[i + 1], argv[i + 2]), i + 3
@@ -648,6 +769,10 @@ def main(argv: list[str]) -> int:
     if any(fine is False for _, fine, _ in looked):
         print("\nFix what says NO first; nothing below would work without it.")
         return 2
+    if "--keyholder" in opts:
+        lines = keyholder(box, opts["--keyholder"])
+        print("\n" + "\n".join(lines))
+        return 2 if any(ln.startswith("refused") for ln in lines) else 0
     if "--write" in opts:
         lines = write(box, opts["--write"])
         print("\n" + "\n".join(lines))

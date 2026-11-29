@@ -22,6 +22,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
@@ -85,6 +86,36 @@ def state(box: Path) -> Path:
     d = box.parent / (box.name + ".runtime")
     d.mkdir(exist_ok=True)
     return d
+
+
+def share_writes(box: Path) -> None:
+    """A box two accounts work in (the person's, and a keyholder's that
+    seals) keeps its group for whatever is made in it: its folder is setgid.
+    There, let that group write what this program makes too, so neither
+    account leaves the other a file it can't add to. Any other box: nothing
+    changes."""
+    try:
+        both = box.stat().st_mode & stat.S_ISGID
+    except OSError:
+        return
+    if both:
+        now = os.umask(0o077)
+        os.umask(now & ~0o070)
+
+
+def account_holding_key(box: Path) -> str:
+    """The account the box's key is kept in, when this one can't read it (a
+    keyholder's): its name, from who owns the folder the key is in, never
+    from the key. "" when this account can read the key, or nothing says."""
+    keys = key_files(box)
+    if not keys or os.access(keys[0], os.R_OK):
+        return ""
+    try:
+        import pwd
+
+        return pwd.getpwuid(keys[0].parent.stat().st_uid).pw_name
+    except (ImportError, OSError, KeyError):
+        return ""
 
 
 def key_files(box: Path) -> list[Path]:
@@ -6135,6 +6166,7 @@ def call(
     runtime decides when, and what."""
     global OWED_FOR
     OWED_FOR += 1
+    share_writes(box)
     try:
         got = decided(box, verb, arg, door, ask, where, session)
         faces = FACES.get(door, "model")

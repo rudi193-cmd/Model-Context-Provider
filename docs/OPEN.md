@@ -1399,6 +1399,47 @@ test`.
    person to pair from `set_up.py` or the seal page, and what the design
    page says stage 3 must not miss: **`kernel.json` has to be the
    keyholder's to write**, or an assistant swaps `pub` for one of its own.
+   **Way A, built 2026-11-29 on the owner's word ("let's try A"), not yet
+   run on a real machine: it needs their sudo.**
+   - *`set_up.py --box BOX --keyholder NAME`* prints the person's lines for
+     Linux and runs none: the account (no sign-in) joins the group of the
+     record's folder; the record and `BOX.runtime` become group-written and
+     setgid; **the kernel's `pair` runs as the keyholder**, so the private
+     half is born in `/var/lib/NAME` and is never a file of the person's;
+     `rekey` runs once as the administrator, the one account that can read
+     both keys; `kernel.json` is given to the keyholder, 644; then the seal
+     page is started as the keyholder. A record already paired is refused:
+     the kernel has no command that hands a private half over.
+   - *The keyholder joins the person's group,* rather than a new group both
+     join: it holds at once (a new group waits on the person signing in
+     again) and no file changes its group. The keyholder can then read what
+     the person's group can; it already holds the key.
+   - *Two accounts, one box:* where the box's folder is setgid, every door
+     and the seal page let the group write what they make
+     (`runtime.share_writes`), so neither leaves the other a file it can't
+     add to. Any other box is as it was.
+   - *Setup says who can change the record's settings* once there is a key
+     pair, and the seal page started from the person's own account says
+     which account holds the key instead of the kernel's `PermissionError`.
+   - **Found, and not closed: `kernel.json` being the keyholder's file does
+     not make it the keyholder's to write.** The folder is the person's (the
+     ruling: shared by a group), and a file in a folder you can write is
+     yours to replace by a rename; the folder itself can be replaced the
+     same way from its parent. Setup says so ("this account" until neither
+     the file nor its folder can be written), and so do the printed lines.
+     Ways to close it, the owner's to choose: the public half kept a second
+     time where only an administrator writes (say
+     `/etc/model-context-provider/`, by the box's path) and every door
+     refusing a box whose `pub` differs, which leaves the folder as ruled;
+     or the folder the keyholder's with the sticky bit, in a parent the
+     person can't write, which means a box somewhere other than their home,
+     and a box can't be moved. Claude's lean: the first.
+   - *What stops sealing after it, on purpose:* the seal page from the
+     person's account, its desktop launcher, and `seal_prompt.py`
+     (`ask-here`). A launcher that starts the page as the keyholder would
+     need a terminal for sudo's password; not built.
+   - *Not built:* macOS and Windows lines; going back (a keyholder's box
+     returned to one account).
 4. ~~*A page for `hide.txt`* on the seal page, and its word in `provider
    hooks`.~~ **Done 2026-11-29:** `hide` on the person's door (the list,
    `add`, `remove`; `runtime.hide_set`), the seal page's "What your

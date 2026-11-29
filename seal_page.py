@@ -286,6 +286,10 @@ def decide(box: Path, act: str, subject: str) -> dict:
     run = runtime.willow("kernel.py", act, "--box", str(box), subject)
     if run.returncode != 0:
         why = (run.stderr or run.stdout).strip().removeprefix("refused: ")
+        if held := runtime.account_holding_key(box):  # the key in an account of its own
+            why = (f"your key is kept in the account {held}, which this page isn't "
+                   f"running as. It seals when it is started as {held}; python "
+                   "set_up.py --box BOX --keyholder NAME prints that line")  # fmt: skip
         return {"state": "refused", "why": why or "the kernel refused"}
     return {"state": "sealed" if act == "seal" else "declined",
             "seal": subject, "said": run.stdout.strip()}  # fmt: skip
@@ -1218,6 +1222,7 @@ def main(argv: list[str]) -> int:
     if not (box / "kernel.json").is_file():
         print(f"There's no record at {box}. Name your record with --box.", file=sys.stderr)  # fmt: skip
         return 2
+    runtime.share_writes(box)  # run as a keyholder, it writes for both accounts
     if launch:
         code, said = launcher(box, "--write" in opts, Path.home(), platform.system())
         print(said, file=sys.stderr if code else sys.stdout)

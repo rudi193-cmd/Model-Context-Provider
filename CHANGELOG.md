@@ -4,6 +4,17 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your key in an account of its own: the lines, and a box two accounts
+  can share.** `python set_up.py --box BOX --keyholder NAME` prints what to
+  run, in order, on Linux, and runs none of it: an account with no sign-in,
+  the kernel's own `pair` run as that account so the private half is never
+  a file of yours, `rekey`, and the seal page started as the keyholder.
+  After it an assistant running as you can't read the key whatever it
+  runs, and questions go on as they did. A record whose folder keeps its
+  group (setgid) is written for that group by every door. Setup says who
+  can change your record's settings, and says plainly what this doesn't
+  hold yet: the folder is still yours, so its settings file can be
+  replaced. Not yet run on a real machine.
 - **A page for what your assistant's shell never has.** `hide.txt` was a
   file to edit by hand. Now `provider hide` lists it, `provider hide
   add=PATH` and `remove=PATH` change it, and the seal page has a page for

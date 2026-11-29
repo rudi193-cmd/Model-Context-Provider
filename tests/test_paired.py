@@ -141,6 +141,32 @@ def test_a_click_on_the_seal_page_signs_and_the_older_seal_still_stands(paired):
     assert runtime.call(box, "leave", door="mcp")["state"] == "left"
 
 
+def test_a_page_that_is_not_the_keyholders_says_whose_the_key_is(paired, monkeypatch):
+    """With the key in an account of its own, the page started from the
+    person's account can't seal, and says which account can."""
+    import os
+    import pwd
+
+    box, _, new = paired
+    assert runtime.account_holding_key(box) == ""  # this account reads it
+    runtime.call(box, "read", "when is the MOT due", door="mcp")
+    subject = runtime.call(box, "propose", door="mcp")["seal"]
+    real = os.access
+    monkeypatch.setattr(
+        os, "access", lambda p, mode, **k: Path(p) != new and real(p, mode, **k)
+    )
+    me = pwd.getpwuid(new.parent.stat().st_uid).pw_name
+    assert runtime.account_holding_key(box) == me
+    new.chmod(0o000)  # as another account's key reads from here
+    try:
+        got = seal_page.decide(box, "seal", subject)
+    finally:
+        new.chmod(0o600)
+    if os.getuid():  # an administrator reads any file
+        assert got["state"] == "refused" and f"the account {me}" in got["why"]
+        assert "sig" not in rows(box)[-1]
+
+
 def test_the_desktop_dialog_signs_a_sessions_yes(paired, tmp_path):
     box, _, _ = paired
     subject = asked(box)
