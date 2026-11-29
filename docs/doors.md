@@ -157,6 +157,19 @@ and runs nothing. `hide.txt` is a path a line, `~` your home, `#` a remark:
 Hide what `git push` needs (`~/.ssh`, `gh`'s sign-in) and `git push` stops
 working, which is why nothing of a home is hidden unless you name it.
 
+You needn't edit the file by hand. The seal page has a page for it, **What
+your assistant's shell never has**: each path you named, whether it is there
+now, a button to take it off and a box to add one. On your own door:
+
+    provider hide                    # the list, and whether it is in use
+    provider hide add=~/taxes
+    provider hide remove=~/taxes
+
+Your remarks in the file are kept. The whole machine and your whole home
+are refused, since a shell would have nowhere to run, and so is a path with
+a comma or a `#`, which the file can't carry. `provider hooks` shows the
+list too. No door that faces a model has it, or the way to change it.
+
 What it is not: a wall. It hides by where a file is, so a command that asks
 a program outside the sandbox for the file isn't stopped (a service of
 yours started with `systemd-run --user`, `ssh localhost`, another

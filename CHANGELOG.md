@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A page for what your assistant's shell never has.** `hide.txt` was a
+  file to edit by hand. Now `provider hide` lists it, `provider hide
+  add=PATH` and `remove=PATH` change it, and the seal page has a page for
+  it with a button for each path and a box to add one. `provider hooks`
+  shows the list beside the two hooks that use it. The whole machine and
+  your whole home are refused. The list is yours alone: no door that faces
+  a model reads or writes it.
 - **The pin moves to a Willow whose kernel can seal by a key pair, and
   both secrets are kept out of reach while there are two.** After the
   kernel's `pair`, a box names its new private half as `key` and the secret

@@ -1009,6 +1009,8 @@ PLAIN = {
                      "The reason it gave names the action or the argument that was missing: call it again with that."),
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
+    "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",
+                     "See the list with: provider hide. Add a file or a folder with: provider hide add=PATH, and take one off with: provider hide remove=PATH."),
     "tools_refused": ("That isn't a group of tools, so nothing was changed.",
                       "See the groups and which are on (provider tools, or the seal page's tools page), then name the ones to turn on or off."),
     "remove_refused": ("Nothing was removed.",
@@ -2117,7 +2119,7 @@ def hooks_set(box: Path, arg) -> dict:
             "".join(f"{'' if on else '-'}{h}\n" for h, on in sorted(said.items()))
         )
     on, said = hooks_on(box), hooks_said(box)
-    return {"state": "listed", "hooks": [
+    return {"state": "listed", "hide": hide_written(box), "hooks": [
         {"hook": h, "what": what, "on": on[h],
          "why": ("always on" if h in HOOKS_ALWAYS
                  else ("you turned it on" if said[h] else "you turned it off") if h in said
@@ -2347,15 +2349,83 @@ def hide_inner(box: Path, command: str) -> str | None:
     return words[5]
 
 
-def hide_named(box: Path) -> list[Path]:
-    """What the person never wants in an assistant's shell: each line of
-    hide.txt beside the box (`~` is home; `#` starts a remark)."""
+def hide_written(box: Path) -> list[str]:
+    """Each path of hide.txt beside the box, as the person wrote it (`~` is
+    home; `#` starts a remark)."""
     try:
         lines = (state(box) / "hide.txt").read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     named = (line.split("#", 1)[0].strip() for line in lines)
-    return [Path(n).expanduser().resolve() for n in named if n]
+    return [n for n in named if n]
+
+
+def hide_named(box: Path) -> list[Path]:
+    """What the person never wants in an assistant's shell: each line of
+    hide.txt, as the place it names."""
+    return [Path(n).expanduser().resolve() for n in hide_written(box)]
+
+
+def hide_refused(why: str) -> dict:
+    return {"state": "refused", "code": "hide_refused", "why": why}
+
+
+def hide_set(box: Path, arg) -> dict:
+    """The person's list of what an assistant's shell never has, kept in
+    hide.txt beside the box: {"add": PATH} or {"remove": PATH}; anything
+    else lists it, each path as written and whether it is there now. A path
+    is a file or a folder, `~` their home. Their remarks in the file are
+    kept. Refused: a path that isn't whole, one with a character the file
+    or kart's list can't carry, and the whole machine or their whole home,
+    which would leave an assistant's shell nowhere to run."""
+    f = state(box) / "hide.txt"
+    if isinstance(arg, dict) and set(arg) & {"add", "remove"}:
+        if len(arg) != 1:
+            return hide_refused("one thing at a time: add a path, or remove one")
+        (act, path), = arg.items()  # fmt: skip
+        path = path.strip() if isinstance(path, str) else ""
+        if not path or len(path) > 4096:
+            return hide_refused("name a file or a folder by its path")
+        if any(c in path for c in "#,") or not path.isprintable():
+            return hide_refused(
+                "a path with a comma, a # or a character that can't be printed "
+                "can't be kept in hide.txt"
+            )
+        try:
+            at = Path(path).expanduser()
+            whole, at = at.is_absolute(), at.resolve()
+        except (OSError, RuntimeError):
+            whole = False
+        if not whole:
+            return hide_refused(f"{path} isn't a whole path: start it with / or ~")
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        listed = {n: Path(n).expanduser().resolve() for n in hide_written(box)}
+        if act == "add":
+            if at == Path(at.anchor) or Path.home().resolve().is_relative_to(at):
+                return hide_refused(
+                    f"{path} holds your whole home or the whole machine; an "
+                    "assistant's shell would have nowhere to run"
+                )
+            if at not in listed.values():
+                f.write_text(
+                    "".join(x + "\n" for x in [*lines, path]), encoding="utf-8"
+                )
+        else:
+            gone = {n for n, p in listed.items() if n == path or p == at}
+            if not gone:
+                return hide_refused(f"{path} isn't in hide.txt")
+            kept = [x for x in lines if x.split("#", 1)[0].strip() not in gone]
+            f.write_text("".join(x + "\n" for x in kept), encoding="utf-8")
+    on = hooks_on(box)
+    hidden = []
+    for n, p in zip(hide_written(box), hide_named(box)):
+        hidden.append({"path": n, "there": "a folder" if p.is_dir() else
+                       "a file" if p.exists() else "not there now"})  # fmt: skip
+    return {"state": "listed", "hidden": hidden,
+            "runs": [h for h in HOOKS_OFF if on[h]]}  # fmt: skip
 
 
 def hide_places(box: Path) -> tuple[list[Path], list[Path]]:
@@ -5018,6 +5088,8 @@ VERBS = {
         # which groups of tools a model is offered: theirs to switch
         "tools": lambda box, arg, **kw: tools_set(box, arg),
         "hooks": lambda box, arg, **kw: hooks_set(box, arg),
+        # what an assistant's shell never has, where hide-shell or kart-shell runs
+        "hide": lambda box, arg, **kw: hide_set(box, arg),
         "stored": lambda box, arg, **kw: stored(box, arg),
         "remove": lambda box, arg, **kw: remove(box, arg),
         "archive": lambda box, arg, **kw: remove(box, arg, archive=True),

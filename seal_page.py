@@ -78,7 +78,7 @@ import runtime  # noqa: E402
 
 SUBJECT = re.compile(r"proposal:[0-9a-f]{64}")
 ACTS = ("seal", "decline", "later", "back", "stop", "turn_on", "turn_off")
-PAGES = ("/", "/shared", "/status", "/promises", "/tools", "/hooks")
+PAGES = ("/", "/shared", "/status", "/promises", "/tools", "/hooks", "/hide")
 MOST = 8192  # bytes of a form; ours are a few hundred
 
 HEADERS = {
@@ -269,6 +269,11 @@ def decide(box: Path, act: str, subject: str) -> dict:
         if got.get("state") != "listed":
             return got
         return {"state": "hooked", "hook": subject, "on": act == "hook_on"}
+    if act in ("hide_add", "hide_remove"):  # hide.txt: the runtime's list
+        got = runtime.call(box, "hide", {act[5:]: subject}, door="page")
+        if got.get("state") != "listed":
+            return got
+        return {"state": "hid" if act == "hide_add" else "shown", "path": subject}
     if act not in ACTS or not SUBJECT.fullmatch(subject):
         return {"state": "refused", "why": "that isn't something this page does"}
     if act in ("later", "back", "stop"):  # the runtime's, and no key
@@ -317,6 +322,14 @@ def note_of(got: dict) -> tuple[str, str]:
             )
         return (f"Turned off. {got['hook']} isn't asked from now on, and writes "
                 "nothing on your record."), ""  # fmt: skip
+    if state == "hid":
+        return (f"Added. {got['path']} isn't there for the next command an "
+                "assistant's shell runs, where hide-shell or kart-shell is on."), ""  # fmt: skip
+    if state == "shown":
+        return (f"Taken off. {got['path']} is there again for the next command "
+                "an assistant's shell runs."), ""  # fmt: skip
+    if got.get("code") == "hide_refused" and got.get("why"):
+        return f"Nothing was done: {got['why']}.", "refused"
     say = " ".join(x for x in (got.get("say"), got.get("next")) if x)
     return "Nothing was done: " + (say or got.get("why") or "refused") + ".", "refused"
 
@@ -746,7 +759,8 @@ def shell(box: Path, token: str, at: str, parts: list[str]) -> str:
               "/status": "How things stand",
               "/promises": "What a model can never do",
               "/tools": "What a model is offered",
-              "/hooks": "What runs around your assistant"}  # fmt: skip
+              "/hooks": "What runs around your assistant",
+              "/hide": "What your assistant’s shell never has"}  # fmt: skip
     nav = " · ".join(
         f"<strong>{esc(t)}</strong>" if href == at else f'<a href="{href}">{esc(t)}</a>'
         for href, t in titles.items()
@@ -914,6 +928,57 @@ def hooks_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
     return shell(box, token, "/hooks", parts)
 
 
+def hide_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
+    """What an assistant's shell never has: the runtime's `hide`, which is
+    hide.txt beside the record. What is always gone, said once; a card for
+    each path the person named, with a button to take it off; a box to add
+    one. The list is the runtime's, and no key is needed."""
+    parts = []
+    if note[0]:
+        parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
+    got = runtime.call(box, "hide", door="page")
+    if got.get("state") == "refused":
+        say = " ".join(x for x in (got.get("say"), got.get("next")) if x)
+        parts.append(f'<section class="card note refused">{esc(say)}</section>')
+    runs = got.get("runs", [])
+    parts.append(
+        '<section class="card"><p class="kind">'
+        + (f"In use: {esc(' and '.join(runs))} "
+           f"{'is' if len(runs) == 1 else 'are'} on" if runs else
+           "Not in use: hide-shell and kart-shell are both off")
+        + "</p><p>Where one of them is on, a command your assistant’s shell runs "
+        "never has your record, its key, or the runtime’s folder beside it. "
+        "What else it should never have is yours to say here: a file or a "
+        "folder, by its path. An empty folder stands where a folder was, and "
+        "nothing readable where a file was.</p>"
+        '<p class="soft">Hide what a command needs and it stops working: '
+        "without <code>~/.ssh</code>, <code>git push</code> fails. Turn them on "
+        'or off under <a href="/hooks">What runs around your assistant</a>.</p>'
+        "</section>"
+    )  # fmt: skip
+    for h in got.get("hidden", []):
+        parts.append(
+            f'<section class="card"><p class="kind">{esc(h["there"][:1].upper() + h["there"][1:])}'
+            f"</p><h2>{esc(h['path'])}</h2>"
+            '<div class="acts">'
+            + button(token, "hide_remove", h["path"], "Take this off the list", at="/hide")
+            + "</div></section>"
+        )  # fmt: skip
+    parts.append(
+        '<section class="card"><h2>Add a file or a folder</h2>'
+        '<form method="post" action="/act">'
+        f'<input type="hidden" name="k" value="{esc(token)}">'
+        '<input type="hidden" name="act" value="hide_add">'
+        '<input type="hidden" name="at" value="/hide">'
+        "<p><label>Its path (<code>~</code> is your home) "
+        '<input type="text" name="subject" size="40" required '
+        'autocomplete="off" spellcheck="false"></label></p>'
+        '<button class="hide_add" type="submit">Never in my assistant’s shell</button>'
+        "</form></section>"
+    )
+    return shell(box, token, "/hide", parts)
+
+
 def promises_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
     """What a model can never do, from the code itself: the runtime's
     `promises`, each part a card. It only shows; nothing on it changes anything."""
@@ -996,7 +1061,7 @@ def handler(box: Path, secret: str):
             note, Page.note = Page.note, ("", "")
             show = {"/": page, "/shared": shared_page, "/status": status_page,
                     "/promises": promises_page, "/tools": tools_page,
-                    "/hooks": hooks_page}  # fmt: skip
+                    "/hooks": hooks_page, "/hide": hide_page}  # fmt: skip
             self.say(200, show[url.path](box, secret, note))
 
         def do_POST(self):

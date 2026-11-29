@@ -497,9 +497,9 @@ working goes on the second list unless the owner says otherwise.
 
 ### Owed
 
-As of 2026-11-28, the owner's next work here: the key pair's stage 3 and
-a page for `hide.txt`, with stage 2 (the ports) in Willow before or beside
-them. The pin moved to a Willow with the key pair that day. The order and what
+As of 2026-11-29, the owner's next work here: the key pair's stage 3, with
+stage 2 (the ports) in Willow before or beside it. The pin moved to a
+Willow with the key pair on 2026-11-28, and `hide.txt` has its page. The order and what
 each touches is under "The key in an account of its own", at "What is
 left". Before that, nothing since 2026-11-19. Still under "Not yet seen in a real client"
 above, for whenever the owner is at the keys: the desktop dialog, a
@@ -1399,8 +1399,13 @@ test`.
    person to pair from `set_up.py` or the seal page, and what the design
    page says stage 3 must not miss: **`kernel.json` has to be the
    keyholder's to write**, or an assistant swaps `pub` for one of its own.
-4. *A page for `hide.txt`* on the seal page, and its word in `provider
-   hooks`.
+4. ~~*A page for `hide.txt`* on the seal page, and its word in `provider
+   hooks`.~~ **Done 2026-11-29:** `hide` on the person's door (the list,
+   `add`, `remove`; `runtime.hide_set`), the seal page's "What your
+   assistant's shell never has", and the list in `provider hooks`'s reply.
+   Refused: the whole machine, the person's whole home, a path that isn't
+   whole, and one with a comma or a `#`. Function before form: the page
+   works and has not been looked at for layout, nor seen in a real browser.
 
 **The steps, for when sealing can cross** (not to follow yet: today they
 would stop the seal page and the desktop prompt from sealing). The person
