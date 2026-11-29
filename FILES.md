@@ -95,6 +95,7 @@ model-context-provider/
 │   ├── test_made.py                        a timeline of one matter, and a feed of what was sealed
 │   ├── test_modern.py                      the MCP door as 2026-07-28 has it: no handshake, asked again on a retry
 │   ├── test_pin.py                         the sent log's end, pinned where the runtime can't reach
+│   ├── test_paired.py                      a box with a key pair: both secrets hidden and refused, a click signs
 │   ├── test_passages.py                    a page given to a model, also as its passages: id, file and text
 │   ├── test_plain.py                       every refusal in plain words, with one next step
 │   ├── test_point.py                       the person shown their seal page in their own assistant, and nothing sealed by it

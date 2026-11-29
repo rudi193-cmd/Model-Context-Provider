@@ -497,9 +497,9 @@ working goes on the second list unless the owner says otherwise.
 
 ### Owed
 
-As of 2026-11-28, the owner's next work here: the pin moved to a Willow
-with the key pair, the key pair's stage 3, and a page for `hide.txt`, with
-stage 2 (the ports) in Willow before or beside them. The order and what
+As of 2026-11-28, the owner's next work here: the key pair's stage 3 and
+a page for `hide.txt`, with stage 2 (the ports) in Willow before or beside
+them. The pin moved to a Willow with the key pair that day. The order and what
 each touches is under "The key in an account of its own", at "What is
 left". Before that, nothing since 2026-11-19. Still under "Not yet seen in a real client"
 above, for whenever the owner is at the keys: the desktop dialog, a
@@ -1343,8 +1343,8 @@ refused. `~/.ssh` and `~/.config/gh` stayed, as this level means them to.
 - *Still to decide:* on by default where bubblewrap is there.
 
 **The key pair, stage 1, is in Willow (willow-memory/Willow#405, merged
-2026-11-28 as `d8e3bca4`; not pinned here: the pin is still
-`5cb19cd746d4`).** What `kernel.py` has now, by its
+2026-11-28 as `d8e3bca4`, and pinned here the same day: only `kernel.py`
+moved).** What `kernel.py` has now, by its
 `docs/design/key-pair.md`:
 - Ed25519 in the standard library, with the one checking rule written
   above (S < L, y < p, no small-order A or R, no cofactor, a public key of
@@ -1369,16 +1369,31 @@ test`.
 **What is left, in the order it has to go:**
 1. *Stage 2, Willow:* Go, TypeScript, Java, Rust and C# check a signed
    seal by the same rule, held to `vectors/ed25519.json`; the law's text.
-2. *The pin here, to a Willow with the pair.* `kernel.py`'s hash moves and
-   nothing else this runtime runs. Then to look at, each with a test over a
-   paired box: every place that reads `key` from `kernel.json` (three in
-   `runtime.py`, `hide_places` among them, and two in `set_up.py`, which
-   says who can read the key): after `pair` it is still the secret half's
-   file, and `old_key` is a second secret to hide and to guard until
-   `rekey`; `backup`, which says it holds no key; the seal page and
-   `seal_prompt.py`, which run the kernel's `seal` as they did. None of
-   these was read against a paired box on 2026-11-28: this is where to
-   look, not what was found.
+2. ~~*The pin here, to a Willow with the pair.*~~ **Done 2026-11-28:**
+   the pin is `d8e3bca41263`, and each place was read against a paired box,
+   `tests/test_paired.py` holding what follows.
+   - *Found: none of the five places knew `old_key`,* the second secret
+     between `pair` and `rekey`. Now one reading of the box's settings
+     (`runtime.key_files`: `key`, and `old_key` while it is named) serves
+     them all: neither is named as a skill nor listed in a folder skill,
+     `hide-shell` takes both away, the managed settings refuse both to
+     Claude Code, and setup says "this account" while it can read either.
+   - *Found:* `kart-shell` hid only `key` (Willow's kart reads that one
+     itself); the runtime hands it the other on its `--hide` list.
+   - *Found:* a backup was kept in the old secret's folder (Willow's
+     `backup` refuses only `key`'s). The runtime refuses either's.
+   - *As they were, and held now:* a click on the seal page and a yes in the
+     desktop dialog write a `sig`, with the seal from before the pair still
+     standing; no backup holds either secret; and once the box is rekeyed
+     and both files are gone, `verify`, a question, what waits and a sealed
+     page all answer. That last is what account A waits on.
+   - *Found, not fixed, Willow's:* the word guard refuses a read of `key`
+     and lets one of `old_key` by (`hook_guard.py` reads `key` alone, as
+     `kart.py` and `backup.py` do). Seen by hand: `cat` and Read of the old
+     secret both passed the guard door. Until then `hide-shell`, the
+     managed settings, or running `rekey` soon after `pair` cover it.
+   - *Not looked at:* a way to pair from here (stage 3), and the words of
+     the seal page and setup, which still speak of one key.
 3. *Stage 3, here:* the key where the assistant's account can't read it
    (A to D above, now possible since only sealing reads it), a way for the
    person to pair from `set_up.py` or the seal page, and what the design

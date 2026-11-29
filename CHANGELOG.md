@@ -4,6 +4,15 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The pin moves to a Willow whose kernel can seal by a key pair, and
+  both secrets are kept out of reach while there are two.** After the
+  kernel's `pair`, a box names its new private half as `key` and the secret
+  from before as `old_key`, until `rekey`. Everything here that knew where
+  the key is now knows both: neither is named as a skill, `hide-shell` and
+  `kart-shell` take both away, `--write managed` refuses both, setup says
+  who can read either, and a backup is refused beside either. A box that
+  isn't paired is as it was. Pairing is the kernel's own command, the
+  person's; nothing here does it.
 - **A session hears when what waits on your seal has changed.** It was told
   the count once, at its start, and went on saying "2 things waiting" after
   you had sealed both (seen 2026-11-28). Now each prompt counts again and

@@ -104,7 +104,7 @@ def check(box: Path) -> list[tuple[str, bool | None, str]]:
         out.append(("your words", None, "none: this record was made with no words list, "
                     "so a question in your own words finds less. Give it the starter "
                     f"list, then add lines of your own to it:\n\n    {copy}\n    {give}\n"))  # fmt: skip
-    reader = key_reader(Path(cfg.get("key", "")))
+    reader = keys_reader(runtime.key_files(box))
     out.append(("who can read your key", None if reader != "another account" else True,
                 "an account of its own: an assistant running as you can't read it"
                 if reader == "another account" else
@@ -341,6 +341,16 @@ def key_reader(key: Path) -> str:
     return "another account"
 
 
+def keys_reader(keys: list[Path]) -> str:
+    """key_reader over every secret the box names (after the kernel's `pair`
+    there are two until `rekey`): "this account" if it can read any of them,
+    "another account" only when it can read none."""
+    readers = {key_reader(k) for k in keys}
+    if "this account" in readers:
+        return "this account"
+    return "another account" if readers == {"another account"} else ""
+
+
 #: what runs when a door does: the runtime, the doors, and the pin that holds
 #: Willow to the bytes it was built on (so Willow's own files need no more)
 CODE = ("*.py", "doors/*.py", "willow.pin.json")
@@ -386,18 +396,18 @@ def managed(box: Path) -> dict:
     hold the same paths for them. Hooks and MCP servers run outside both:
     that is how sealing still reads the key."""
     box = box.resolve()
-    key = Path(json.loads((box / "kernel.json").read_text())["key"]).resolve()
+    keys = runtime.key_files(box)  # after the kernel's pair, the old secret too
     kept = [box, runtime.state(box).resolve(), HERE, runtime.WILLOW.resolve()]
     doc = claude_hooks(box)
-    doc["permissions"] = {"deny": [f"Read(/{key})", f"Edit(/{key})",
+    doc["permissions"] = {"deny": [*(f"{tool}(/{k})" for k in keys for tool in ("Read", "Edit")),
                                    *(f"Edit(/{d}/**)" for d in kept)]}  # fmt: skip
     if not sys.platform.startswith("win"):
         doc["sandbox"] = {
             "enabled": True,
             "failIfUnavailable": True,
             "allowUnsandboxedCommands": False,
-            "filesystem": {"denyRead": [str(key)],
-                           "denyWrite": [str(key), *map(str, kept)]},
+            "filesystem": {"denyRead": [*map(str, keys)],
+                           "denyWrite": [*map(str, keys), *map(str, kept)]},
         }  # fmt: skip
     return doc
 

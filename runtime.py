@@ -87,6 +87,18 @@ def state(box: Path) -> Path:
     return d
 
 
+def key_files(box: Path) -> list[Path]:
+    """Where the box's secrets lie, by its own settings, never opened: its
+    key, and between the kernel's `pair` and `rekey` the secret from before
+    too (`old_key`), which still proves the seals made with it."""
+    try:
+        cfg = json.loads((box / "kernel.json").read_text())
+    except (OSError, ValueError):
+        return []
+    named = [cfg.get(k) for k in ("key", "old_key")] if isinstance(cfg, dict) else []
+    return [Path(n).expanduser().resolve() for n in named if isinstance(n, str) and n]
+
+
 def sent(box: Path, door: str, verb: str, got: dict) -> dict:
     """Write down what just reached the far side of a door that faces a model,
     or a file leaving: the door, the verb, the state, and for a page each
@@ -257,7 +269,15 @@ def backup(box: Path, to: Path) -> dict:
     names list), which a box backup can't see. Each copy is checked before it
     is kept, byte for byte and the sent log's chain; one that fails is
     deleted. Neither holds the key, nor the identity the person shares with
-    (share.id): a secret is never put in a zip."""
+    (share.id): a secret is never put in a zip. Nor is a copy kept beside
+    a secret: Willow's backup refuses the key's folder, and after the
+    kernel's `pair` there is a second one until `rekey`, refused here."""
+    if any(to.resolve() == k.parent for k in key_files(box)):
+        return {
+            "state": "refused",
+            "code": "backup_place",
+            "why": f"{to} is where a key of yours is; keep the backup somewhere else",
+        }
     run = willow(BACKUP, "--box", str(box), "--to", str(to))
     if run.returncode != 0 and (said := one_folder(run, "backup")):
         return said
@@ -1535,15 +1555,10 @@ def skill_words(box: Path, path) -> tuple[str | None, str]:
     box's settings, and the file itself is not opened."""
     try:
         p = Path(str(path)).expanduser().resolve()
-        cfg = json.loads((box / "kernel.json").read_text())
+        json.loads((box / "kernel.json").read_text())
     except (OSError, ValueError, RuntimeError):
         return None, "the file or the box can't be read"
-    key = cfg.get("key")
-    if (
-        p.is_relative_to(box.resolve())
-        or is_key(p)
-        or (isinstance(key, str) and p == Path(key).expanduser().resolve())
-    ):
+    if p.is_relative_to(box.resolve()) or is_key(p) or p in key_files(box):
         return None, "that file is the box's own, or a key"
     try:
         text = p.read_text(encoding="utf-8")
@@ -1567,8 +1582,7 @@ def skill_files(box: Path, folder: Path) -> dict | None:
     no key, nothing empty or over a skill's most. None when the folder holds
     more than a skill may; RuntimeError when nothing can be withheld."""
     root, found, seen = folder.resolve(), {}, 0
-    key = json.loads((box / "kernel.json").read_text()).get("key")
-    key = Path(key).expanduser().resolve() if isinstance(key, str) else None
+    keys = key_files(box)
     for p in sorted(root.rglob("*")):
         seen += 1
         if seen > SKILL_LOOKED_AT:
@@ -1580,7 +1594,7 @@ def skill_files(box: Path, folder: Path) -> dict | None:
             or not p.resolve().is_relative_to(root)
             or any(part.startswith(".") for part in rel.parts)
             or is_key(p)
-            or p.resolve() == key
+            or p.resolve() in keys
             or (len(rel.parts) == 1 and p.name.lower() == "skill.md")
         ):
             continue
@@ -2350,13 +2364,7 @@ def hide_places(box: Path) -> tuple[list[Path], list[Path]]:
     hide.txt names, each only where it exists. Read-only: this checkout and
     the Willow that runs the guards, which are not secret and must stay as
     they are."""
-    gone = [box.resolve(), state(box).resolve(), *hide_named(box)]
-    try:
-        key = json.loads((box / "kernel.json").read_text()).get("key")
-    except (OSError, ValueError):
-        key = None
-    if isinstance(key, str):
-        gone.append(Path(key).expanduser().resolve())
+    gone = [box.resolve(), state(box).resolve(), *hide_named(box), *key_files(box)]
     gone = [g for g in dict.fromkeys(gone) if g.exists()]
     # one inside a folder already gone is gone with it: covering it again
     # would show where it was, by name, in the empty folder
@@ -2505,6 +2513,9 @@ def kart_shell(
     inside = WILLOW.resolve().is_relative_to(Path(project).resolve())
     hidden = [str(state(box)), str(HERE), *(() if inside else (str(WILLOW),))]
     hidden += shell_hidden(box, project)
+    # kart hides the box's key itself; between `pair` and `rekey` the box
+    # names a second secret, which kart doesn't know of
+    hidden += map(str, key_files(box)[1:])
     if any("," in h for h in hidden):
         return 126, "", ("model-context-provider: nothing ran in the sandbox: a path to "
                          "hide has a comma in it, and kart's list is split on commas")  # fmt: skip
