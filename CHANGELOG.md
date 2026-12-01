@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The open list says only what is open.** `docs/OPEN.md` had grown to
+  1,800 lines of what was asked, built and left, in the order it happened.
+  It is now a page of what is left (owed, for the owner at the keys, theirs
+  to decide, could do, designed and not built, known and not held), each
+  line naming where its detail is. The rest moved word for word to six
+  pages beside it (`docs/open-*.md`). The key in an account of its own is
+  in use on a real record since 2026-12-01, and the list says so.
 - **With your key in an account of its own, you seal as you did, on your
   word.** `seal_helper.py` runs as the account that holds your key and
   seals or declines only when it hears your word, which your seal page asks

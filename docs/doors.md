@@ -175,7 +175,7 @@ a program outside the sandbox for the file isn't stopped (a service of
 yours started with `systemd-run --user`, `ssh localhost`, another
 process's `/proc/PID/root`). The word guards still read the command first.
 The wall is a key the assistant's account can't read at all, which is the
-key pair in `OPEN.md`. And where the machine forbids a sandbox inside a
+key pair in `open-key.md`. And where the machine forbids a sandbox inside a
 sandbox (Ubuntu's AppArmor rule for unprivileged namespaces does), a
 project whose own tests make one fails them with it on.
 

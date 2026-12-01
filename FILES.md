@@ -65,7 +65,13 @@ model-context-provider/
 │   ├── keeping.md                          notes, tasks, shelves, what is kept, and bringing things in
 │   ├── background.md                       what it stands on, what stays on the machine, what has been seen working
 │   ├── base-jarvis.md                      everyone's base assistant: the layers, what fills each, what is left to build
-│   ├── OPEN.md                             what was asked, what was built, and what is left
+│   ├── OPEN.md                                 what is left: owed, at the keys, to decide, could do
+│   ├── open-handoff.md                         the first handoff held line by line, and what was added since
+│   ├── open-found.md                           what was owed and done, and what was found along the way
+│   ├── open-key.md                             the key in an account of its own: the design and how it was built
+│   ├── open-rig.md                             a model on the person's own rig: designed, not built
+│   ├── open-beside.md                          work beside this repo that the Provider is the door to
+│   ├── open-willow.md                          changes to Willow the owner decides, and the owner's own steps
 │   └── NOTES.md                            design notes that fit nowhere else
 ├── tests/                                  one file a subject; each docstring says what it holds the code to
 │   ├── conftest.py                         a box over a small pile with a test key, and what every test shares
