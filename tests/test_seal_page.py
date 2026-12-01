@@ -76,6 +76,11 @@ def a_scope(box):
     return runtime.call(box, "propose", door="mcp")["seal"]
 
 
+def own(text):
+    """A page with the one script it may run, its own file, taken out."""
+    return text.replace(seal_page.APP_TAG, "")
+
+
 def kinds(box):
     rows = (box / "record.jsonl").read_text().splitlines()
     return [json.loads(r)["kind"] for r in rows]
@@ -239,11 +244,12 @@ def test_it_cannot_be_framed_and_runs_no_script(box, browser):
     got, text = browser.ask("GET", "/")
     csp = got.getheader("Content-Security-Policy")
     assert "frame-ancestors 'none'" in csp and "default-src 'none'" in csp
-    assert "script-src" not in csp and "unsafe" not in csp
+    assert "script-src 'self';" in csp and "unsafe" not in csp
     assert got.getheader("X-Frame-Options") == "DENY"
     assert got.getheader("Referrer-Policy") == "same-origin"
     assert got.getheader("Cache-Control") == "no-store"
-    assert "<script" not in text and not re.search(r"\son\w+=", text)
+    assert text.count("<script") == 1 and seal_page.APP_TAG in text  # its own file
+    assert "<script" not in own(text) and not re.search(r"\son\w+=", text)
     assert " style=" not in text  # the one stylesheet is the page's own file
     got, css = browser.ask("GET", "/style.css")
     assert got.status == 200 and got.getheader("Content-Type").startswith("text/css")
@@ -331,7 +337,7 @@ def test_the_shared_page_is_held_to_the_same_table(box, browser):
     assert got.status == 403 and "garden" not in text
     browser.open()
     got, text = browser.ask("GET", "/shared")
-    assert got.status == 200 and "<script" not in text
+    assert got.status == 200 and "<script" not in own(text)
     assert "frame-ancestors 'none'" in got.getheader("Content-Security-Policy")
     got, _ = browser.click("seal", "x")  # where a click goes back to is one of two
     assert got.getheader("Location") == "/"
@@ -450,7 +456,9 @@ def test_the_core_and_anything_that_is_no_group_cannot_be_switched(box, browser)
         assert "Nothing was done:" in html.unescape(text), (act, family)
     assert not (runtime.state(box) / "tools.txt").exists()
     got, text = browser.ask("GET", "/tools")
-    assert "<script" not in text and text.count('value="core"') == 0  # no button for it
+    assert (
+        "<script" not in own(text) and text.count('value="core"') == 0
+    )  # no button for it
 
 
 def test_the_tools_page_is_held_to_the_same_table(box, browser):
@@ -514,7 +522,7 @@ def test_the_guard_and_anything_that_is_no_hook_cannot_be_switched(box, browser)
         assert "Nothing was done:" in html.unescape(text), (act, hook)
     assert not (runtime.state(box) / "hooks.txt").exists()
     _, text = browser.ask("GET", "/hooks")
-    assert "<script" not in text and text.count('value="hook-guard"') == 0
+    assert "<script" not in own(text) and text.count('value="hook-guard"') == 0
 
 
 def test_the_hooks_page_is_held_to_the_same_table(box, browser):
@@ -619,7 +627,7 @@ def test_the_hide_page_lists_what_a_shell_never_has_and_a_click_changes_it(
     assert got.status == 303 and got.getheader("Location") == "/hide"
     assert (runtime.state(box) / "hide.txt").read_text() == f"{taxes}\n"
     _, raw = browser.ask("GET", "/hide")
-    assert "<x>" not in raw and "<script" not in raw
+    assert "<x>" not in raw and "<script" not in own(raw)
     text = html.unescape(raw)
     assert f"Added. {taxes} isn't there" in text and f"<h2>{taxes}</h2>" in text
     assert "A folder" in text and text.count("Take this off the list") == 1
@@ -665,7 +673,7 @@ def test_home_says_first_whether_anything_needs_you(box, browser):
     assert '<p class="says">Allowing gives this page' in text  # said as the button
     assert '<p class="says">A seal' not in text
     assert '<section class="card needs">' in text and "Allow: share this page" in text
-    assert "<script" not in text
+    assert "<script" not in own(text)
 
 
 def test_home_says_who_can_read_your_files_and_stop_ends_it(box, browser):
@@ -742,3 +750,100 @@ def test_the_workshop_holds_every_page_past_home(box, browser):
         sub = text.split('<nav class="sub">')[1].split("</nav>")[0]
         assert f"<strong>{html.escape(title)}</strong>" in sub
         assert sub.count("<a href=") == len(seal_page.WORKSHOP) - 1
+
+
+def test_the_one_script_is_the_pages_own_file_and_writes_words_as_text(box, browser):
+    got, _ = browser.ask("GET", "/app.js")
+    assert got.status == 403  # held to the same table as every page
+    browser.open()
+    got, js = browser.ask("GET", "/app.js")
+    assert got.status == 200 and got.getheader("Content-Type").startswith(
+        "text/javascript"
+    )
+    assert js == seal_page.APP_JS
+    for never in ("eval(", "new Function", "innerHTML", "outerHTML", "insertAdjacentHTML",
+                  "document.write", "http://", "https://"):  # fmt: skip
+        assert never not in js, never
+    assert "frame-ancestors 'none'" in got.getheader("Content-Security-Policy")
+
+
+def test_a_click_from_the_pages_script_is_answered_in_place(box, browser):
+    subject = a_scope(box)
+    browser.open()
+    got, text = browser.click("later", subject, X_Want="json")
+    assert got.status == 200 and got.getheader("Content-Type").startswith(
+        "application/json"
+    )
+    assert json.loads(text) == {
+        "said": "Set aside. Nothing was written on your record; it still waits, "
+        "under “Set aside” below.",
+        "refused": False,
+    }
+    assert "Set aside. Nothing was written" not in browser.page()  # said once, there
+    got, text = browser.click("decline", subject, X_Want="json")  # no tick
+    assert json.loads(text)["refused"] and "decline" not in kinds(box)
+    got, _ = browser.click(
+        "later", subject, X_Want="json", origin="http://evil.example"
+    )
+    assert got.status == 403  # the same table, asked as data or not
+
+
+def test_you_can_ask_your_own_files_and_no_model_is_asked(box, browser):
+    a_scope(box)  # a model's door read and proposed: its last read is kept
+    kept = (runtime.state(box) / "last-read.json").read_text()
+    got, _ = browser.ask("GET", "/ask?q=first+frost", X_Want="json")
+    assert got.status == 403
+    browser.open()
+    got, text = browser.ask(
+        "GET", "/ask?q=when+does+the+first+frost+come", X_Want="json"
+    )
+    assert got.status == 200
+    card = json.loads(text)["html"]
+    assert card.startswith('<section class="card answer">')
+    assert "by code, no model" in card and '<p class="file">garden.md:1</p>' in card
+    assert "late October" in card and "MOT" not in card
+    assert (
+        runtime.state(box) / "last-read.json"
+    ).read_text() == kept  # a model's, as it was
+    assert runtime.call(box, "ask", "frost", door="mcp")["code"] == "no_verb"
+    assert runtime.call(box, "shared", door="pipe")["lines"][-1].endswith(
+        "waiting on your seal"
+    )
+    _, text = browser.ask("GET", "/ask?q=what+colour+is+the+boat", X_Want="json")
+    assert "Your files hold nothing on that." in json.loads(text)["html"]
+    _, text = browser.ask(
+        "GET", "/ask?q=%3Cscript%3Ex%3C%2Fscript%3E+frost", X_Want="json"
+    )
+    assert (
+        "<script>" not in json.loads(text)["html"]
+    )  # the question is words, never markup
+    _, text = browser.ask(
+        "GET", "/ask?q=when+does+the+first+frost+come"
+    )  # no script: a page
+    assert '<section class="card answer">' in text
+    assert 'value="when does the first frost come"' in text
+
+
+def test_the_page_looks_again_only_when_something_changed(box, browser):
+    browser.open()
+    _, first = browser.ask("GET", "/state")
+    _, again = browser.ask("GET", "/state")
+    assert json.loads(first) == json.loads(again)
+    a_scope(box)
+    _, after = browser.ask("GET", "/state")
+    assert json.loads(after)["print"] != json.loads(first)["print"]
+
+
+def test_your_projects_are_round_the_ring_lit_while_one_can_read(box, browser):
+    from test_leave import seal
+
+    seal(box, a_grant(box, "/work/garden", "s1"))
+    a_grant(box, "/work/taxes", "s2")  # waits
+    browser.open()
+    text = browser.page()
+    orbit = text.split('<ul class="orbit" aria-label="Your projects">')[1].split(
+        "</ul>"
+    )[0]
+    assert '<li class="project lit" data-folder="/work/garden"' in orbit
+    assert '<li class="project" data-folder="/work/taxes"' in orbit
+    assert '<form class="ask" method="get" action="/ask" role="search">' in text

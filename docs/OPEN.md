@@ -156,12 +156,12 @@ repositories beside it")
 
 ## Designed, not built
 
-- **The rest of Home** (2026-12-01, mockup 11 for an everyday person):
-  the projects on an orbit, lit while an assistant can read them; the ask
-  box; Set up as a link to Willow's canvas; skins with a dark and a light
-  mode. Home's ring, its cards, the strip and the Workshop are built
-  ([seal-page.md](seal-page.md)). Whether the buttons say Seal or Allow is
-  the owner's to say.
+- **The rest of the workspace** (2026-12-01, mockup 11 for an everyday
+  person): Set up as a link to Willow's canvas; skins with a dark and a
+  light mode; mockup 10's folding between sizes; your word asked in the
+  desktop dialog also where the key is in your own account, so a click
+  alone never seals. The ring, the projects round it, the ask box, cards in
+  the air, the strip and the Workshop are built ([seal-page.md](seal-page.md)).
 - **A model on the person's own rig, sealed**: the card, the exam, the path
   and the drift check, five steps. ([open-rig.md](open-rig.md))
 - **The code where only an administrator writes**, for all of it and not

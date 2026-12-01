@@ -774,6 +774,23 @@ def read(box: Path, question: str) -> dict:
     return got
 
 
+def ask_own(box: Path, question: str) -> dict:
+    """The person asking their own files, from their own page: the kernel's
+    bite, answered to them alone, each passage with where it is from. No
+    model asked, nothing sent, and nothing kept for a model's propose: the
+    last read a model's door made is left as it was."""
+    if not str(question or "").strip():
+        return {"state": "refused", "code": "no_question",
+                "why": "a question needs words"}  # fmt: skip
+    run = bite(box, question)
+    if run.returncode == 2:
+        return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
+    got = json.loads(run.stdout)
+    served = [{"where": str(s.get("where", "?")), "text": str(s.get("text", ""))}
+              for s in got.get("served", []) if isinstance(s, dict)]  # fmt: skip
+    return {"state": got.get("state", "empty"), "passages": served}
+
+
 #: the last question each box was asked through this door, in this process's
 #: memory only: never written down, since the record keeps no question's words
 ASKED: dict[str, str] = {}
@@ -5182,6 +5199,9 @@ def event(box: Path, sent) -> dict:
 VERBS = {
     "person": {
         "read": lambda box, arg, **kw: read(box, str(arg)),
+        # the person's own question, from their own page: nothing kept for a
+        # model's propose
+        "ask": lambda box, arg, **kw: ask_own(box, str(arg)),
         "propose": lambda box, arg, **kw: propose(box),
         "leave": lambda box, arg, **kw: leave(box, Path(str(arg))),
         "sent": lambda box, arg, **kw: sent_log(box),

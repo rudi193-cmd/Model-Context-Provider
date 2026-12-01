@@ -29,11 +29,21 @@ left 2026-12-01 15:10") for a small window left open. It looks again each
 minute by itself, with a refresh rather than a script, and has no buttons;
 a click on it opens Home.
 
-Home is the first step of the design that took mockup 11 (Willow's
-workspace drafts, 2026-11-15) toward a person who isn't a developer: its
-catkin ring, its strip, and the Workshop for the rest. Its orbit of
-projects and its ask box are not built yet. The page still runs no script,
-so mockup 10's dragging and folding are not in it.
+Home is the workspace, from mockup 11 (Willow's workspace drafts,
+2026-11-15), made for a person who isn't a developer. Round the ring are
+**your projects**, each folder a session asked from, lit while an assistant
+can read your files there; click one that is lit to find its Stop. Under
+the ring is **Ask your files**: your own question, answered by code from
+your files, each passage by file and line, with no model asked (the
+runtime's `ask`, which only your own door has, and which leaves what a
+model's door last read as it was). An answer comes up as a card in the
+air; up to five stay, and a card you only read can be **set aside** to the
+edge of the page and brought back. A click on Allow, Decline or Not now is
+answered where you clicked, and Home looks again by itself when something
+changes. Keys: `/` to ask, `1` Home, `2` Workshop, `3` Strip.
+
+All of it works without the page's script too, as plain pages and forms;
+the script only lays it out and answers in place.
 
 Each thing that waits is shown as what it is:
 
@@ -117,7 +127,7 @@ here):
 | Another website, in a browser you've opened it in | The secret is an HttpOnly, SameSite=Strict cookie, and every form carries it too; without both, 403. A form whose Origin isn't this page, or is missing or `null`, gets 403. |
 | A website that renames itself as this machine | A Host that isn't `127.0.0.1:PORT` or `localhost:PORT` gets 403. |
 | A website that frames it under a button | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
-| Words in a passage or a model's sentence | Every one is escaped, and the page allows no script at all. |
+| Words in a passage or a model's sentence | Every one is escaped. The page runs one script, its own file (`/app.js`): the CSP (`script-src 'self'`) allows no other, none inline and no `eval`, and that script writes words only as text. |
 | A program already running as you | Nothing. It could run `kernel.py seal` itself; that includes an assistant you've given a shell or your browser. |
 
 Checked in a real Chrome on 2026-11-17, over a made-up folder: the person's

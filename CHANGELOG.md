@@ -4,6 +4,17 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Home is a workspace.** Your projects sit round the ring, each lit
+  while an assistant can read your files there. Under the ring, Ask your
+  files answers your own question by code, each passage by file and line,
+  with no model asked; it leaves what a model's door last read as it was.
+  Allow, Decline and Not now are answered where you click, answers stay as
+  cards in the air, a card you only read can be set aside to the edge, and
+  the page looks again by itself when something changes. Keys: `/`, `1`,
+  `2`, `3`. The page now runs one script, its own file: the CSP allows no
+  other, none inline and no eval, and every page still works without it.
+  After Allow it says only that it was allowed, not where the kernel wrote
+  it.
 - **The seal page opens on Home.** First, whether anything needs you: a
   ring that is calm when nothing does and full when something waits, then
   each thing that waits with its buttons. Then who can read your files

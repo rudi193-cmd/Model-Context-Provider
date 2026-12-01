@@ -45,7 +45,10 @@ Who can reach it, and what stops each (Willow's browse keeps the same table):
 - a website framing it under a button: frame-ancestors 'none' and
   X-Frame-Options: DENY;
 - words in a passage or a model's sentence: every one is escaped, and the
-  page allows no script at all, its own included;
+  page runs one script, its own file (/app.js): the CSP allows no other, none
+  inline and no eval, and that script writes words only as text. It can't
+  seal on its own: a click goes to the page's form, and where the key is
+  in an account of its own, your word is asked in your desktop's dialog;
 - a program already running as you: nothing. It could run `kernel.py seal`
   itself, so the page gives it no reach it didn't have.
 
@@ -58,6 +61,7 @@ a 403, as from any other program.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import html
 import http.cookies
@@ -82,6 +86,8 @@ import runtime  # noqa: E402
 
 SUBJECT = re.compile(r"proposal:[0-9a-f]{64}")
 ACTS = ("seal", "decline", "later", "back", "stop", "turn_on", "turn_off")
+#: the one script the page runs: its own file, never a word inline
+APP_TAG = '<script src="/app.js" defer></script>'
 PAGES = ("/", "/strip", "/shared", "/status", "/promises", "/tools", "/hooks", "/hide")
 #: the Workshop: everything past Home, for a person who wants to look under
 #: the hood, in the order it is listed there
@@ -91,11 +97,13 @@ WORKSHOP = {"/status": "How things stand", "/shared": "What you’ve shared",
             "/hide": "What your assistant’s shell never has",
             "/promises": "What a model can never do"}  # fmt: skip
 LATELY = 5  # lines of what has left, on Home
+ANSWERED = 8  # passages shown for a question the person asks
 MOST = 8192  # bytes of a form; ours are a few hundred
 
 HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'self'; form-action 'self'; "
+        "default-src 'none'; script-src 'self'; connect-src 'self'; "
+        "style-src 'self'; form-action 'self'; "
         "frame-ancestors 'none'; base-uri 'none'"
     ),
     "X-Frame-Options": "DENY",
@@ -191,6 +199,367 @@ footer { margin-top: 2.5rem; }
 /* the strip: one line, for a small window left open (mockup 10's Strip) */
 body.strip { padding: .6rem 1rem; }
 .strip p { margin: 0; max-width: none; }
+/* the workspace: the ask box and the projects, round the ring */
+.stage .core { display: flex; flex-direction: column; gap: .75rem; }
+.stage .home { margin: 0; }
+form.ask { display: flex; gap: .5rem; max-width: 34rem; }
+form.ask input { flex: 1; min-width: 0; font: inherit; padding: .45rem .9rem;
+  border: 1px solid var(--line); border-radius: 1.2rem; background: var(--card);
+  color: var(--ink); }
+form.ask button { border-radius: 1.2rem; }
+ul.orbit { list-style: none; padding: 0; margin: 1rem 0 1.5rem; display: flex;
+  flex-wrap: wrap; gap: .5rem; }
+li.project { padding: .25rem .8rem; border: 1px solid var(--line);
+  border-radius: 1rem; background: var(--card); font-size: .9rem;
+  color: var(--soft); cursor: pointer; white-space: nowrap; }
+li.project::before { content: ""; display: inline-block; width: .5rem;
+  height: .5rem; border-radius: 50%; background: var(--line);
+  margin-right: .45rem; vertical-align: middle; }
+li.project.lit { color: var(--ink); border-color: var(--go); }
+li.project.lit::before { background: var(--go); }
+.js .stage { position: relative; }
+.stage.orbiting { min-height: 26rem; margin-bottom: 1.5rem; }
+.stage.orbiting::before { content: ""; position: absolute; inset: 1.4rem 100px;
+  border: 1px dashed var(--line); border-radius: 50%; pointer-events: none; }
+.stage.orbiting .core { position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%); align-items: center; text-align: center;
+  width: min(34rem, 56%); }
+.stage.orbiting .home { flex-direction: column; gap: .6rem; }
+.stage.orbiting form.ask { width: 100%; }
+.stage.orbiting ul.orbit { margin: 0; }
+.stage.orbiting li.project { position: absolute; }
+.card.answer { border-left: .25rem solid var(--go); }
+button.aside { float: right; font-size: .8rem; padding: .15rem .6rem;
+  color: var(--soft); margin: 0 0 .5rem .5rem; }
+#edge { position: fixed; right: 0; top: 25%; display: flex;
+  flex-direction: column; gap: .4rem; z-index: 5; }
+.spine { writing-mode: vertical-rl; font-size: .75rem; padding: .7rem .3rem;
+  border-radius: .35rem 0 0 .35rem; max-height: 12rem; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+#toast { position: fixed; left: 50%; bottom: 1.25rem;
+  transform: translateX(-50%); background: var(--ink); color: var(--paper);
+  padding: .6rem 1.1rem; border-radius: .5rem; max-width: min(40rem, 90vw);
+  opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; }
+#toast.show { opacity: 1; }
+#toast.refused { background: var(--no); }
+.card.pending { opacity: .8; }
+p.pending { color: var(--soft); font-style: italic; }
+.flash { outline: 2px solid var(--catkin); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+"""
+
+#: the page's own script, served as /app.js and nothing else: the CSP lets no
+#: other script run, inline or from anywhere else
+APP_JS = r"""// app.js: the workspace's own script, and the only one the page runs. It
+// lays Home out (your projects on their orbit, round the ring), answers in
+// place (a click, a question of your own files), looks again when something
+// changes, and gives keys. Words from your files are only ever written as
+// text, or as the page's own escaped HTML; nothing here can seal: a click
+// on Allow goes to the page's own form, and your word, where it is asked,
+// is asked in your desktop's own dialog.
+"use strict";
+(function () {
+  var AIR = 5; // cards in the air; a sixth sends the oldest to the edge
+  var busy = 0;
+  var seen = "";
+  var aside = {};
+
+  function $(s, el) { return (el || document).querySelector(s); }
+  function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+  document.documentElement.classList.add("js");
+
+  function toast(text, refused) {
+    var t = $("#toast");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "toast";
+      t.setAttribute("role", "status");
+      document.body.appendChild(t);
+    }
+    t.textContent = text;
+    t.className = refused ? "show refused" : "show";
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { t.className = t.className.replace("show", ""); }, 7000);
+  }
+
+  function edge() {
+    var e = $("#edge");
+    if (!e) {
+      e = document.createElement("aside");
+      e.id = "edge";
+      e.setAttribute("aria-label", "Set aside");
+      document.body.appendChild(e);
+    }
+    return e;
+  }
+
+  function slotOf(card) {
+    if (card.dataset.slot) return card.dataset.slot;
+    var h = $("h2", card) || $(".kind", card);
+    return (card.classList.contains("answer") ? "ask:" : "card:") + (h ? h.textContent : "");
+  }
+
+  function titleOf(card) {
+    var h = $("h2", card) || $(".kind", card);
+    return h ? h.textContent : "a card";
+  }
+
+  // flick: the card goes to the edge as a spine; nothing is done
+  function setAside(card) {
+    var slot = slotOf(card);
+    aside[slot] = true;
+    card.hidden = true;
+    if ($$(".spine", edge()).some(function (s) { return s.dataset.slot === slot; })) return;
+    var spine = document.createElement("button");
+    spine.type = "button";
+    spine.className = "spine";
+    spine.dataset.slot = slot;
+    spine.textContent = titleOf(card);
+    spine.title = "Bring it back";
+    spine.addEventListener("click", function () {
+      delete aside[slot];
+      spine.parentNode.removeChild(spine);
+      $$("section.card").forEach(function (c) {
+        if (slotOf(c) === slot) {
+          c.hidden = false;
+          c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      });
+    });
+    edge().appendChild(spine);
+  }
+
+  function asideButton(card) {
+    if ($(".aside", card)) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "aside";
+    b.textContent = "Set aside";
+    b.title = "Put it at the edge of the page; nothing is done";
+    b.addEventListener("click", function () { setAside(card); });
+    card.insertBefore(b, card.firstChild);
+  }
+
+  // the cards that are only to read can be set aside; one that waits on
+  // you never is: it has Not now, which is yours to say
+  function airCards() {
+    if (!$(".stage")) return;
+    $$("main section.card").forEach(function (c) {
+      if (c.classList.contains("needs") || c.classList.contains("note")) return;
+      if (!$(".kind", c)) return;
+      asideButton(c);
+      if (aside[slotOf(c)]) c.hidden = true;
+    });
+  }
+
+  function air() {
+    var a = $("#air");
+    if (!a) {
+      a = document.createElement("div");
+      a.id = "air";
+      var st = $(".stage");
+      if (st) st.parentNode.insertBefore(a, st.nextSibling);
+    }
+    return a;
+  }
+
+  function fromHtml(html) {
+    return new DOMParser().parseFromString(html, "text/html").body.firstElementChild;
+  }
+
+  function addToAir(card) {
+    var a = air();
+    a.insertBefore(card, a.firstChild);
+    asideButton(card);
+    var shown = $$("section.card", a).filter(function (c) { return !c.hidden; });
+    if (shown.length > AIR) setAside(shown[shown.length - 1]);
+  }
+
+  function say(card, text) {
+    var p = $("p.pending", card);
+    if (!p) {
+      p = document.createElement("p");
+      p.className = "pending";
+      card.appendChild(p);
+    }
+    p.textContent = text;
+    card.classList.add("pending");
+  }
+
+  function wireActs() {
+    $$('form[action="/act"]').forEach(function (f) {
+      var act = f.elements.act ? f.elements.act.value : "";
+      if (act === "quit" || f.dataset.wired) return;
+      f.dataset.wired = "1";
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var card = f.closest(".card");
+        $$("button", card || f).forEach(function (b) { b.disabled = true; });
+        if (act === "seal" && card) {
+          say(card, "Waiting for your yes. If a dialog asks for your word, it is on your desktop.");
+        }
+        busy++;
+        fetch("/act", {
+          method: "POST",
+          body: new URLSearchParams(new FormData(f)),
+          headers: { "X-Want": "json" },
+          credentials: "same-origin",
+        })
+          .then(function (r) {
+            return r.ok ? r.json() : { said: "Nothing was done: the page refused that click.", refused: true };
+          })
+          .catch(function () { return { said: "Nothing was done: the page didn't answer.", refused: true }; })
+          .then(function (got) {
+            busy--;
+            toast(got.said, got.refused);
+            return refresh();
+          });
+      });
+    });
+  }
+
+  function wireAsk() {
+    var f = $("form.ask");
+    if (!f || f.dataset.wired) return;
+    f.dataset.wired = "1";
+    f.addEventListener("submit", function (ev) {
+      var q = f.elements.q.value.trim();
+      if (!q) return;
+      ev.preventDefault();
+      fetch("/ask?q=" + encodeURIComponent(q), { headers: { "X-Want": "json" }, credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (got) {
+          var c = fromHtml(got.html);
+          if (c) addToAir(c);
+          f.elements.q.select();
+        })
+        .catch(function () { toast("Your files couldn't be asked just now.", true); });
+    });
+  }
+
+  // mockup 10's orbit: your projects round the ring, lit while an
+  // assistant can read your files there; on a narrow window, a row
+  function orbit() {
+    var st = $(".stage");
+    var ul = st && $(".orbit", st);
+    if (!st || !ul) return;
+    var chips = $$("li", ul);
+    var wide = st.clientWidth >= 760 && chips.length > 0;
+    st.classList.toggle("orbiting", wide);
+    chips.forEach(function (li, i) {
+      if (!wide) {
+        li.style.left = "";
+        li.style.top = "";
+        return;
+      }
+      var w = st.clientWidth;
+      var h = st.clientHeight;
+      var a = -Math.PI / 2 + (2 * Math.PI * i) / chips.length;
+      li.style.left = w / 2 + Math.cos(a) * (w / 2 - 110) - li.offsetWidth / 2 + "px";
+      li.style.top = h / 2 + Math.sin(a) * (h / 2 - 26) - li.offsetHeight / 2 + "px";
+    });
+  }
+
+  function wireOrbit() {
+    var ul = $(".orbit");
+    if (!ul || ul.dataset.wired) return;
+    ul.dataset.wired = "1";
+    $$("li", ul).forEach(function (li) { li.tabIndex = 0; });
+    function open(li) {
+      var row = $$("li[data-folder]", $("main")).filter(function (r) {
+        return r !== li && r.dataset.folder === li.dataset.folder && !r.classList.contains("project");
+      })[0];
+      if (row) {
+        row.scrollIntoView({ block: "center", behavior: "smooth" });
+        row.classList.add("flash");
+        setTimeout(function () { row.classList.remove("flash"); }, 1600);
+      } else {
+        toast(li.title);
+      }
+    }
+    ul.addEventListener("click", function (ev) {
+      var li = ev.target.closest("li.project");
+      if (li) open(li);
+    });
+    ul.addEventListener("keydown", function (ev) {
+      var li = ev.target.closest("li.project");
+      if (li && (ev.code === "Enter" || ev.code === "Space")) {
+        ev.preventDefault();
+        open(li);
+      }
+    });
+  }
+
+  function enhance() {
+    wireActs();
+    wireAsk();
+    wireOrbit();
+    orbit();
+    airCards();
+  }
+
+  // look again at the page, in place, keeping the answers in the air
+  function refresh() {
+    var path = location.pathname === "/ask" ? "/" : location.pathname;
+    return fetch(path, { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (text) {
+        if (!text) return;
+        var fresh = $("main", new DOMParser().parseFromString(text, "text/html"));
+        var old = $("main");
+        if (!fresh || !old) return;
+        var a = $("#air");
+        old.parentNode.replaceChild(fresh, old);
+        var st = $(".stage", fresh);
+        if (a && st) st.parentNode.insertBefore(a, st.nextSibling);
+        enhance();
+        return look(true);
+      })
+      .catch(function () {});
+  }
+
+  // now and then, whether anything changed; Home is looked at again only then
+  function look(quiet) {
+    return fetch("/state", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) {
+        if (!s) return;
+        var changed = seen && s.print !== seen;
+        seen = s.print;
+        if (changed && !quiet && !busy) {
+          return refresh().then(function () { toast("Something changed; this page is up to date."); });
+        }
+      })
+      .catch(function () {});
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    var t = ev.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
+      if (ev.code === "Escape") t.blur();
+      return;
+    }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var q = $("form.ask input");
+    if (ev.code === "Slash" && q) {
+      ev.preventDefault();
+      q.focus();
+    } else if (ev.code === "Digit1") {
+      location.href = "/";
+    } else if (ev.code === "Digit2") {
+      location.href = "/status";
+    } else if (ev.code === "Digit3") {
+      location.href = "/strip";
+    }
+  });
+
+  window.addEventListener("resize", orbit);
+  setInterval(function () {
+    if (document.visibilityState === "visible" && !busy) look(false);
+  }, 15000);
+  enhance();
+  look(true);
+})();
 """
 
 
@@ -435,10 +804,8 @@ def carried(box: Path, act: str, subject: str) -> dict:
 def note_of(got: dict) -> tuple[str, str]:
     """What to say back after a click, and whether it was a refusal."""
     state = got.get("state")
-    if state == "sealed":
-        said = got.get("said", "")
-        where = said.split("; ", 1)[1] if "; " in said else ""
-        return f"Allowed, and sealed with your key. {where}".strip(), ""
+    if state == "sealed":  # where the kernel wrote it is on your record, not said here
+        return "Allowed, and sealed with your key.", ""
     if state == "declined":
         return "Declined, with your key. It won't be offered again.", ""
     if state == "later":
@@ -901,11 +1268,15 @@ def ring(now: list, refused: bool) -> str:
             "<span>need you</span></div>")  # fmt: skip
 
 
-def page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
+def page(
+    box: Path, token: str, note: tuple[str, str] = ("", ""), asked: str = ""
+) -> str:
     """Home: whether anything needs you, and each thing that does as a card
     with its buttons; who can read your files now, with Stop; and what has
-    left lately. What a person comes to check, first; the rest is in the
-    Workshop. No script."""
+    left lately. Around the ring, the person's projects and a box to ask
+    their own files, answered by code. What a person comes to check, first;
+    the rest is in the Workshop. It all works without the page's script,
+    which only lays it out and answers in place."""
     got = runtime.call(box, "waiting", door="page")
     refused = got.get("state") == "refused"
     parts = []
@@ -926,6 +1297,11 @@ def page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
     head = (f'<div class="home">{ring(now, refused)}<div><h1>'
             f"{esc(headline(now, refused))}</h1>"
             f'<p class="soft">{"" if refused else esc(sub)}</p></div></div>')  # fmt: skip
+    head = stage(box, head, asked)
+    if asked.strip():
+        parts.insert(
+            0, answer_card(asked, runtime.call(box, "ask", asked, door="page"))
+        )
     if now:
         what = kinds_said(now)  # the count is in the headline: here, only what
         parts.append(f'<p class="count">{esc(what[:1].upper() + what[1:])}.</p>')
@@ -947,6 +1323,62 @@ def page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
     return shell(box, token, "/", parts, head)
 
 
+def projects(box: Path) -> list[dict]:
+    """Each project folder a session has asked from, newest first: lit while
+    a session there can read the person's files."""
+    seen: dict = {}
+    for g in runtime.call(box, "grants", door="page").get("grants", []):
+        f = str(g.get("for", ""))
+        if not f:
+            continue
+        lit = seen.get(f, {}).get("lit", False) or g.get("stands") == "open"
+        seen[f] = {"for": f, "since": g.get("since", ""), "lit": lit}
+    return sorted(seen.values(), key=lambda p: p["since"], reverse=True)
+
+
+def stage(box: Path, home: str, asked: str = "") -> str:
+    """The ring and its headline, the box to ask your own files, and your
+    projects around them (mockup 10's orbit, laid out by the page's script;
+    without it, a row)."""
+    chips = "".join(
+        f'<li class="project{" lit" * p["lit"]}" data-folder="{esc(p["for"])}" '
+        f'title="{esc(p["for"])}: '
+        + ("an assistant can read your files here now" if p["lit"]
+           else "no assistant can read your files here now")
+        + f'">{esc(Path(p["for"]).name or p["for"])}</li>'
+        for p in projects(box)
+    )  # fmt: skip
+    orbit = (f'<ul class="orbit" aria-label="Your projects">{chips}</ul>' if chips
+             else "")  # fmt: skip
+    return (
+        f'<section class="stage"><div class="core">{home}'
+        '<form class="ask" method="get" action="/ask" role="search">'
+        '<input type="search" name="q" autocomplete="off" '
+        'aria-label="Ask your files" placeholder="Ask your files…" '
+        f'value="{esc(asked)}"><button type="submit">Ask</button></form>'
+        f"</div>{orbit}</section>"
+    )
+
+
+def answer_card(asked: str, got: dict) -> str:
+    """What the person's files hold on their own question: each passage by
+    file and line, answered by code. No model is asked."""
+    passages = got.get("passages") or []
+    if got.get("state") == "refused":
+        body = f"<p>{esc(' '.join(x for x in (got.get('say'), got.get('next')) if x) or 'It couldn’t be asked.')}</p>"  # fmt: skip
+    elif not passages:
+        body = "<p>Your files hold nothing on that.</p>"
+    else:
+        body = "".join(
+            f'<p class="file">{esc(p["where"])}</p><blockquote>{esc(p["text"].strip())}</blockquote>'
+            for p in passages[:ANSWERED]
+        )  # fmt: skip
+    return (
+        '<section class="card answer"><p class="kind">Asked of your files · '
+        f"by code, no model</p><h2>{esc(asked)}</h2>{body}</section>"
+    )
+
+
 def reading_card(box: Path, token: str) -> str:
     """Who can read the person's files now: each session they let in, by
     its project folder, with Stop. Said plainly when there is none."""
@@ -958,7 +1390,7 @@ def reading_card(box: Path, token: str) -> str:
             "up at the top of this page.</p></section>"
         )
     rows = "".join(
-        f"<li><b>{esc(Path(g['for']).name or g['for'])}</b> "
+        f'<li data-folder="{esc(g["for"])}"><b>{esc(Path(g["for"]).name or g["for"])}</b> '
         f'<span class="soft">{esc(g["for"])}</span><br>'
         f"An assistant session working in this folder, since {esc(when(g['since']))}. "
         "It is given what your files hold on what it asks, with names and "
@@ -989,6 +1421,19 @@ def lately_card(box: Path) -> str:
         f'<ul class="plain">{rows}</ul><p><a href="/shared">Everything that has '
         f"left ({len(lines)})</a></p></section>"
     )
+
+
+def state_print(box: Path) -> str:
+    """A short print of what Home shows: what waits and what was set aside,
+    who can read the files now, how much has left. The page's script looks
+    at it now and then, and looks again at Home only when it changes."""
+    waits = runtime.call(box, "waiting", door="page").get("waiting", [])
+    seen = {
+        "waits": sorted(f"{w.get('seal')}:{bool(w.get('later'))}" for w in waits),
+        "reading": sorted(g["seal"] for g in reading_now(box)),
+        "left": len(left_lately(box)),
+    }
+    return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def strip(box: Path) -> str:
@@ -1042,11 +1487,12 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{esc(titles[at])}</title>"
         '<link rel="stylesheet" href="/style.css">'
-        f'</head><body><nav class="acts top"><span>{nav}</span>'
+        + APP_TAG
+        + f'</head><body><nav class="acts top"><span>{nav}</span>'
         + button(token, "quit", "", "Close this page")
-        + f"</nav>{sub}{head or f'<h1>{esc(titles[at])}</h1>'}"
+        + f"</nav>{sub}<main>{head or f'<h1>{esc(titles[at])}</h1>'}"
         + "".join(parts)
-        + f'<footer class="soft">Your record: {esc(box)}. This page is on this '
+        + f'</main><footer class="soft">Your record: {esc(box)}. This page is on this '
         "machine only. Allowing or declining is proved with your key, which this "
         "page never reads, shows or sends.</footer></body></html>"
     )
@@ -1298,6 +1744,14 @@ def handler(box: Path, secret: str):
             self.end_headers()
             self.wfile.write(raw)
 
+        def json(self, code: int, doc: dict):
+            self.say(code, json.dumps(doc), "application/json")
+
+        def wants_json(self) -> bool:
+            """The page's own script asking: it says so, and gets the
+            answer as data rather than being sent to a page."""
+            return self.headers.get("X-Want") == "json"
+
         def no(self, why: str):
             self.say(403, f"403: {why}\n", "text/plain")
 
@@ -1328,6 +1782,19 @@ def handler(box: Path, secret: str):
                 return self.no("open the link this page printed when it started")
             if url.path == "/style.css":
                 return self.say(200, CSS, "text/css")
+            if url.path == "/app.js":
+                return self.say(200, APP_JS, "text/javascript")
+            if url.path == "/state":  # what the page's script looks at, to know
+                return self.json(200, {"print": state_print(box)})  # to look again
+            if url.path == "/ask":  # the person's own question, answered by code
+                self.server.last = time.monotonic()
+                asked = urllib.parse.parse_qs(url.query).get("q", [""])[0][:500]
+                if self.wants_json():
+                    got = runtime.call(box, "ask", asked, door="page")
+                    return self.json(200, {"asked": asked,
+                                           "html": answer_card(asked, got)})  # fmt: skip
+                note, Page.note = Page.note, ("", "")
+                return self.say(200, page(box, secret, note, asked))
             if url.path not in PAGES:
                 return self.say(404, "404\n", "text/plain")
             self.server.last = time.monotonic()
@@ -1368,10 +1835,13 @@ def handler(box: Path, secret: str):
                 return self.say(200, "Closed. Whatever you didn't seal still waits. "
                                 "You can close this tab.\n", "text/plain")  # fmt: skip
             if act == "decline" and one.get("sure") != "yes":
-                Page.note = ("Nothing was done: tick the box beside Decline to "
-                             "say you mean it; a decline is final.", "refused")  # fmt: skip
+                said = ("Nothing was done: tick the box beside Decline to "
+                        "say you mean it; a decline is final.", "refused")  # fmt: skip
             else:
-                Page.note = note_of(decide(box, act, subject))
+                said = note_of(decide(box, act, subject))
+            if self.wants_json():  # said in place, where it was clicked
+                return self.json(200, {"said": said[0], "refused": bool(said[1])})
+            Page.note = said
             at = one.get("at") if one.get("at") in PAGES else "/"
             self.say(303, "", extra=(("Location", at),))
 
