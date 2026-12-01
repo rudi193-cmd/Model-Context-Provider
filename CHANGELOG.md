@@ -15,6 +15,13 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   an everyday person; still no script on the page. The buttons say
   Allow ("Allow: share this page", "Allow for this session"), here and in
   the desktop dialog; what they do is the same seal, with your key.
+- **What left under a grant says where it came from, at your own time.**
+  A page given to a session you let in was logged with no passages, so
+  What you've shared said "the page you sealed:" and then nothing. It now
+  names each passage by file and line, says it went under the yes you gave
+  that session, and a session's asking reads as asking, not "grant:
+  waiting". Times on the page are this machine's, not UTC. Lines logged
+  before this say their places weren't kept.
 - **The open list says only what is open.** `docs/OPEN.md` had grown to
   1,800 lines of what was asked, built and left, in the order it happened.
   It is now a page of what is left (owed, for the owner at the keys, theirs

@@ -863,8 +863,8 @@ def card(box: Path, token: str, w: dict) -> str:
 
 
 def when(ts: str) -> str:
-    """A time kept as 2026-12-01T15:10:00Z, said as 2026-12-01 15:10."""
-    return str(ts).replace("T", " ").removesuffix("Z")[:16]
+    """A time kept in UTC, said at this machine's own time."""
+    return runtime.local_time(ts)
 
 
 def reading_now(box: Path) -> list[dict]:

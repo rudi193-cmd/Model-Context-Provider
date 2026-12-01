@@ -53,3 +53,35 @@ def test_a_page_sent_to_a_named_model_says_where_it_went(box):
 
 def test_a_model_cannot_read_what_was_shared(box):
     assert runtime.call(box, "shared", door="mcp")["state"] == "refused"
+
+
+def test_what_left_under_a_grant_reads_as_its_places(box):
+    where, session = "/work/a", "s1"
+    asked = runtime.call(box, "grant", door="mcp", where=where, session=session)
+    seal(box, asked["seal"])
+    runtime.call(box, "context", FROST, door="mcp", where=where, session=session)
+    lines = shared(box)["lines"]
+    assert lines[0].endswith(
+        "asked to read your files in this session, waiting on your yes"
+    )
+    assert lines[-1].endswith(
+        "what your files hold on its question, under the yes you gave its "
+        "session: garden.md:1"
+    )
+    text = "\n".join(lines)
+    assert "grant: " not in text and "the page you sealed" not in text
+    assert not re.search(r"[0-9a-f]{32}", text) and "late October" not in text
+
+
+def test_times_are_said_at_this_machines_own_time(monkeypatch):
+    import time
+
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    time.tzset()
+    try:
+        assert runtime.local_time("2026-12-01T22:41:05Z") == "2026-12-01 14:41"
+        assert runtime.local_time("2026-07-01T12:00:00Z") == "2026-07-01 05:00"
+        assert runtime.local_time("not a time") == "not a time"
+    finally:
+        monkeypatch.undo()
+        time.tzset()

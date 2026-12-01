@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import calendar
 import hashlib
 import hmac
 import ipaddress
@@ -212,6 +213,15 @@ def sent(box: Path, door: str, verb: str, got: dict) -> dict:
         row["passages"] = [
             hashlib.sha256(b["text"].encode()).hexdigest() for b in boxes_of(page)
         ]
+        given = got.get("passages")
+        if not row["passages"] and isinstance(given, list):  # given under a grant
+            row["passages"] = [hashlib.sha256(str(p.get("text", "")).encode()).hexdigest()
+                               for p in given if isinstance(p, dict)]  # fmt: skip
+            # each by its place (file and line), as the page named it to the
+            # model: the person reads the log by place, and nothing more
+            row["places"] = [
+                str(p.get("id", "?")) for p in given if isinstance(p, dict)
+            ]
     if got.get("to"):
         row["to"] = got["to"]
     if got.get("by"):
@@ -525,18 +535,38 @@ FAR_SIDE = {"pipe": "you", "mcp": "the AI assistant (MCP)",
             "guard": "the AI assistant (tool hook)"}  # fmt: skip
 
 
+def local_time(ts: str) -> str:
+    """A time kept as 2026-12-01T22:41:00Z, said at this machine's own time,
+    as the person's clock says it: 2026-12-01 15:41. One that can't be read
+    is said as it is kept."""
+    try:
+        at = calendar.timegm(time.strptime(str(ts), "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return str(ts).replace("T", " ").removesuffix("Z")[:16]
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
+
+
 def shared(box: Path) -> dict:
     """The sent log as a person reads it: when, to whom, and what, by place
     (file and line) rather than hash, from the places kept beside the box.
-    Oldest first. A passage whose place isn't known is said so."""
+    Oldest first, each at this machine's own time. A passage whose place
+    isn't known is said so."""
     log = sent_log(box)
     f = state(box) / "places.json"
     places = json.loads(f.read_text()) if f.exists() else {}
     lines = []
     for r in log["rows"]:
-        when = r["ts"].replace("T", " ").removesuffix("Z")[:16]
+        when = local_time(r["ts"])
         who = r.get("to") or FAR_SIDE.get(r["door"], f"the {r['door']} door")
-        if r["verb"] == "report":
+        if r["verb"] == "grant":
+            what = {"waiting": "asked to read your files in this session, waiting on your yes",
+                    "granted": "that you let this session read your files"}.get(
+                r["state"], f"asked to read your files: {r['state']}")  # fmt: skip
+        elif r["verb"] == "context" and "page" in r and r.get("by") == "grant":
+            where = r.get("places") or ["passages whose places weren't kept"]
+            what = ("what your files hold on its question, under the yes you gave "
+                    "its session: " + "; ".join(where))  # fmt: skip
+        elif r["verb"] == "report":
             name = r.get("report", "a")
             what = {"left": f"the {name} report, under the yes you gave its session",
                     "populated": f"that there is a {name} report, and nothing of it",
