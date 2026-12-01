@@ -22,6 +22,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
@@ -85,6 +86,114 @@ def state(box: Path) -> Path:
     d = box.parent / (box.name + ".runtime")
     d.mkdir(exist_ok=True)
     return d
+
+
+def share_writes(box: Path) -> None:
+    """A box two accounts work in (the person's, and a keyholder's that
+    seals) keeps its group for whatever is made in it: its folder is setgid.
+    There, let that group write what this program makes too, so neither
+    account leaves the other a file it can't add to. Any other box: nothing
+    changes."""
+    try:
+        both = box.stat().st_mode & stat.S_ISGID
+    except OSError:
+        return
+    if both:
+        now = os.umask(0o077)
+        os.umask(now & ~0o070)
+
+
+def account_holding_key(box: Path) -> str:
+    """The account the box's key is kept in, when this one can't read it (a
+    keyholder's): its name, from who owns the folder the key is in, never
+    from the key. "" when this account can read the key, or nothing says."""
+    keys = key_files(box)
+    if not keys or os.access(keys[0], os.R_OK):
+        return ""
+    try:
+        import pwd
+
+        return pwd.getpwuid(keys[0].parent.stat().st_uid).pw_name
+    except (ImportError, OSError, KeyError):
+        return ""
+
+
+#: where a keyholder's helper listens, in a folder of its account's name that
+#: the system makes for it and only an administrator could
+SOCKETS = Path("/run")
+
+
+def helper_at(box: Path) -> Path | None:
+    """Where the helper of the account that holds this box's key would
+    listen (seal_helper.py), from who owns the folder the key is in."""
+    keys = key_files(box)
+    try:
+        import pwd
+
+        name = pwd.getpwuid(keys[0].parent.stat().st_uid).pw_name
+    except (ImportError, IndexError, OSError, KeyError):
+        return None
+    return SOCKETS / name / "seal.sock"
+
+
+def helper_for(box: Path) -> Path | None:
+    """The socket to hand a seal to, when this account can't read the key
+    and a keyholder's helper is listening; else None, and a seal is tried
+    here as ever."""
+    if not account_holding_key(box):
+        return None
+    at = helper_at(box)
+    try:
+        return at if at is not None and stat.S_ISSOCK(at.stat().st_mode) else None
+    except OSError:
+        return None
+
+
+def key_files(box: Path) -> list[Path]:
+    """Where the box's secrets lie, by its own settings, never opened: its
+    key, and between the kernel's `pair` and `rekey` the secret from before
+    too (`old_key`), which still proves the seals made with it."""
+    try:
+        cfg = json.loads((box / "kernel.json").read_text())
+    except (OSError, ValueError):
+        return []
+    named = [cfg.get(k) for k in ("key", "old_key")] if isinstance(cfg, dict) else []
+    return [Path(n).expanduser().resolve() for n in named if isinstance(n, str) and n]
+
+
+#: where the public half of a box's key is written down a second time, by an
+#: administrator and no one else: the folder a record is in is the person's,
+#: so an assistant running as them could put a key of its own in kernel.json;
+#: it can't write here. set_up.py --anchor writes it, by the box's whole path.
+ANCHORS = Path("/etc/model-context-provider")
+
+
+def anchor_file(box: Path) -> Path:
+    """The file that would hold this box's public half, by its whole path."""
+    name = hashlib.sha256(str(box.resolve()).encode()).hexdigest()[:32]
+    return ANCHORS / f"{name}.json"
+
+
+def anchor_wrong(box: Path) -> str:
+    """ "" where no public half is written down for this box, or the box names
+    the same one; else what is wrong, in a few words. One written down that
+    can't be read is wrong too: nothing is taken on trust past it."""
+    f = anchor_file(box)
+    if not f.exists():
+        return ""
+    try:
+        held = json.loads(f.read_text())["pub"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"{f} can't be read as a key written down"
+    try:
+        named = json.loads((box / "kernel.json").read_text()).get("pub")
+    except (OSError, ValueError, AttributeError):
+        named = None
+    if named == held:
+        return ""
+    return (f"{box / 'kernel.json'} names "
+            f"{'no key pair' if not named else 'the public half ' + str(named)[:16] + '…'}"
+            f"; {f} holds {str(held)[:16]}…")  # fmt: skip
 
 
 def sent(box: Path, door: str, verb: str, got: dict) -> dict:
@@ -257,7 +366,15 @@ def backup(box: Path, to: Path) -> dict:
     names list), which a box backup can't see. Each copy is checked before it
     is kept, byte for byte and the sent log's chain; one that fails is
     deleted. Neither holds the key, nor the identity the person shares with
-    (share.id): a secret is never put in a zip."""
+    (share.id): a secret is never put in a zip. Nor is a copy kept beside
+    a secret: Willow's backup refuses the key's folder, and after the
+    kernel's `pair` there is a second one until `rekey`, refused here."""
+    if any(to.resolve() == k.parent for k in key_files(box)):
+        return {
+            "state": "refused",
+            "code": "backup_place",
+            "why": f"{to} is where a key of yours is; keep the backup somewhere else",
+        }
     run = willow(BACKUP, "--box", str(box), "--to", str(to))
     if run.returncode != 0 and (said := one_folder(run, "backup")):
         return said
@@ -989,6 +1106,10 @@ PLAIN = {
                      "The reason it gave names the action or the argument that was missing: call it again with that."),
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
+    "key_changed": ("Your record names a different key from the one written down for it on this machine, so nothing was done.",
+                    "Tell the person: someone or something has changed their record's settings. Run: python set_up.py --box {box} (it says what each names)."),
+    "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",
+                     "See the list with: provider hide. Add a file or a folder with: provider hide add=PATH, and take one off with: provider hide remove=PATH."),
     "tools_refused": ("That isn't a group of tools, so nothing was changed.",
                       "See the groups and which are on (provider tools, or the seal page's tools page), then name the ones to turn on or off."),
     "remove_refused": ("Nothing was removed.",
@@ -1535,15 +1656,10 @@ def skill_words(box: Path, path) -> tuple[str | None, str]:
     box's settings, and the file itself is not opened."""
     try:
         p = Path(str(path)).expanduser().resolve()
-        cfg = json.loads((box / "kernel.json").read_text())
+        json.loads((box / "kernel.json").read_text())
     except (OSError, ValueError, RuntimeError):
         return None, "the file or the box can't be read"
-    key = cfg.get("key")
-    if (
-        p.is_relative_to(box.resolve())
-        or is_key(p)
-        or (isinstance(key, str) and p == Path(key).expanduser().resolve())
-    ):
+    if p.is_relative_to(box.resolve()) or is_key(p) or p in key_files(box):
         return None, "that file is the box's own, or a key"
     try:
         text = p.read_text(encoding="utf-8")
@@ -1567,8 +1683,7 @@ def skill_files(box: Path, folder: Path) -> dict | None:
     no key, nothing empty or over a skill's most. None when the folder holds
     more than a skill may; RuntimeError when nothing can be withheld."""
     root, found, seen = folder.resolve(), {}, 0
-    key = json.loads((box / "kernel.json").read_text()).get("key")
-    key = Path(key).expanduser().resolve() if isinstance(key, str) else None
+    keys = key_files(box)
     for p in sorted(root.rglob("*")):
         seen += 1
         if seen > SKILL_LOOKED_AT:
@@ -1580,7 +1695,7 @@ def skill_files(box: Path, folder: Path) -> dict | None:
             or not p.resolve().is_relative_to(root)
             or any(part.startswith(".") for part in rel.parts)
             or is_key(p)
-            or p.resolve() == key
+            or p.resolve() in keys
             or (len(rel.parts) == 1 and p.name.lower() == "skill.md")
         ):
             continue
@@ -2103,7 +2218,7 @@ def hooks_set(box: Path, arg) -> dict:
             "".join(f"{'' if on else '-'}{h}\n" for h, on in sorted(said.items()))
         )
     on, said = hooks_on(box), hooks_said(box)
-    return {"state": "listed", "hooks": [
+    return {"state": "listed", "hide": hide_written(box), "hooks": [
         {"hook": h, "what": what, "on": on[h],
          "why": ("always on" if h in HOOKS_ALWAYS
                  else ("you turned it on" if said[h] else "you turned it off") if h in said
@@ -2140,6 +2255,7 @@ PERSONS_DOORS = {
     HERE / "doors" / "pipe.py": "the pipe door",
     HERE / "seal_page.py": "the seal page",
     HERE / "seal_prompt.py": "the seal prompt",
+    HERE / "seal_helper.py": "the seal helper",
 }
 #: the command set_up.py saves for the person's door (`--write command`)
 PERSONS_COMMAND = "provider"
@@ -2333,15 +2449,83 @@ def hide_inner(box: Path, command: str) -> str | None:
     return words[5]
 
 
-def hide_named(box: Path) -> list[Path]:
-    """What the person never wants in an assistant's shell: each line of
-    hide.txt beside the box (`~` is home; `#` starts a remark)."""
+def hide_written(box: Path) -> list[str]:
+    """Each path of hide.txt beside the box, as the person wrote it (`~` is
+    home; `#` starts a remark)."""
     try:
         lines = (state(box) / "hide.txt").read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     named = (line.split("#", 1)[0].strip() for line in lines)
-    return [Path(n).expanduser().resolve() for n in named if n]
+    return [n for n in named if n]
+
+
+def hide_named(box: Path) -> list[Path]:
+    """What the person never wants in an assistant's shell: each line of
+    hide.txt, as the place it names."""
+    return [Path(n).expanduser().resolve() for n in hide_written(box)]
+
+
+def hide_refused(why: str) -> dict:
+    return {"state": "refused", "code": "hide_refused", "why": why}
+
+
+def hide_set(box: Path, arg) -> dict:
+    """The person's list of what an assistant's shell never has, kept in
+    hide.txt beside the box: {"add": PATH} or {"remove": PATH}; anything
+    else lists it, each path as written and whether it is there now. A path
+    is a file or a folder, `~` their home. Their remarks in the file are
+    kept. Refused: a path that isn't whole, one with a character the file
+    or kart's list can't carry, and the whole machine or their whole home,
+    which would leave an assistant's shell nowhere to run."""
+    f = state(box) / "hide.txt"
+    if isinstance(arg, dict) and set(arg) & {"add", "remove"}:
+        if len(arg) != 1:
+            return hide_refused("one thing at a time: add a path, or remove one")
+        (act, path), = arg.items()  # fmt: skip
+        path = path.strip() if isinstance(path, str) else ""
+        if not path or len(path) > 4096:
+            return hide_refused("name a file or a folder by its path")
+        if any(c in path for c in "#,") or not path.isprintable():
+            return hide_refused(
+                "a path with a comma, a # or a character that can't be printed "
+                "can't be kept in hide.txt"
+            )
+        try:
+            at = Path(path).expanduser()
+            whole, at = at.is_absolute(), at.resolve()
+        except (OSError, RuntimeError):
+            whole = False
+        if not whole:
+            return hide_refused(f"{path} isn't a whole path: start it with / or ~")
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        listed = {n: Path(n).expanduser().resolve() for n in hide_written(box)}
+        if act == "add":
+            if at == Path(at.anchor) or Path.home().resolve().is_relative_to(at):
+                return hide_refused(
+                    f"{path} holds your whole home or the whole machine; an "
+                    "assistant's shell would have nowhere to run"
+                )
+            if at not in listed.values():
+                f.write_text(
+                    "".join(x + "\n" for x in [*lines, path]), encoding="utf-8"
+                )
+        else:
+            gone = {n for n, p in listed.items() if n == path or p == at}
+            if not gone:
+                return hide_refused(f"{path} isn't in hide.txt")
+            kept = [x for x in lines if x.split("#", 1)[0].strip() not in gone]
+            f.write_text("".join(x + "\n" for x in kept), encoding="utf-8")
+    on = hooks_on(box)
+    hidden = []
+    for n, p in zip(hide_written(box), hide_named(box)):
+        hidden.append({"path": n, "there": "a folder" if p.is_dir() else
+                       "a file" if p.exists() else "not there now"})  # fmt: skip
+    return {"state": "listed", "hidden": hidden,
+            "runs": [h for h in HOOKS_OFF if on[h]]}  # fmt: skip
 
 
 def hide_places(box: Path) -> tuple[list[Path], list[Path]]:
@@ -2350,13 +2534,7 @@ def hide_places(box: Path) -> tuple[list[Path], list[Path]]:
     hide.txt names, each only where it exists. Read-only: this checkout and
     the Willow that runs the guards, which are not secret and must stay as
     they are."""
-    gone = [box.resolve(), state(box).resolve(), *hide_named(box)]
-    try:
-        key = json.loads((box / "kernel.json").read_text()).get("key")
-    except (OSError, ValueError):
-        key = None
-    if isinstance(key, str):
-        gone.append(Path(key).expanduser().resolve())
+    gone = [box.resolve(), state(box).resolve(), *hide_named(box), *key_files(box)]
     gone = [g for g in dict.fromkeys(gone) if g.exists()]
     # one inside a folder already gone is gone with it: covering it again
     # would show where it was, by name, in the empty folder
@@ -2505,6 +2683,9 @@ def kart_shell(
     inside = WILLOW.resolve().is_relative_to(Path(project).resolve())
     hidden = [str(state(box)), str(HERE), *(() if inside else (str(WILLOW),))]
     hidden += shell_hidden(box, project)
+    # kart hides the box's key itself; between `pair` and `rekey` the box
+    # names a second secret, which kart doesn't know of
+    hidden += map(str, key_files(box)[1:])
     if any("," in h for h in hidden):
         return 126, "", ("model-context-provider: nothing ran in the sandbox: a path to "
                          "hide has a comma in it, and kart's list is split on commas")  # fmt: skip
@@ -5007,6 +5188,8 @@ VERBS = {
         # which groups of tools a model is offered: theirs to switch
         "tools": lambda box, arg, **kw: tools_set(box, arg),
         "hooks": lambda box, arg, **kw: hooks_set(box, arg),
+        # what an assistant's shell never has, where hide-shell or kart-shell runs
+        "hide": lambda box, arg, **kw: hide_set(box, arg),
         "stored": lambda box, arg, **kw: stored(box, arg),
         "remove": lambda box, arg, **kw: remove(box, arg),
         "archive": lambda box, arg, **kw: remove(box, arg, archive=True),
@@ -6052,6 +6235,7 @@ def call(
     runtime decides when, and what."""
     global OWED_FOR
     OWED_FOR += 1
+    share_writes(box)
     try:
         got = decided(box, verb, arg, door, ask, where, session)
         faces = FACES.get(door, "model")
@@ -6084,6 +6268,10 @@ def decided(
     if off:  # never run on a Willow this wasn't built on
         got = {"state": "refused", "code": "willow_unpinned",
                "why": f"{WILLOW}: " + "; ".join(off[:5])}  # fmt: skip
+        return plain(got, box, faces, verbs)
+    wrong = anchor_wrong(box)
+    if wrong:  # never answer from a record held to a key that isn't the person's
+        got = {"state": "refused", "code": "key_changed", "why": wrong}
         return plain(got, box, faces, verbs)
     if verb not in verbs:
         got = {"state": "refused", "code": "no_verb",

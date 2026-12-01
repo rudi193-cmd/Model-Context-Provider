@@ -594,3 +594,54 @@ def test_the_count_names_many_of_a_kind_by_number():
         "3 things wait on your seal: a page to share and 2 notes."
     )
     assert seal_page.counted(notes[:1]) == "1 thing waits on your seal: a note."
+
+
+def hide_click(browser, act, path):
+    return browser.ask(
+        "POST", "/act",
+        urllib.parse.urlencode({"k": browser.secret(), "act": act,
+                                "subject": path, "at": "/hide"}),
+        Content_Type="application/x-www-form-urlencoded",
+        Origin=f"http://127.0.0.1:{browser.port}",
+    )  # fmt: skip
+
+
+def test_the_hide_page_lists_what_a_shell_never_has_and_a_click_changes_it(
+    box, browser, tmp_path
+):
+    browser.open()
+    got, text = browser.ask("GET", "/hide")
+    text = html.unescape(text)
+    assert got.status == 200 and "What your assistant’s shell never has" in text
+    assert "Not in use: hide-shell and kart-shell are both off" in text
+    assert 'name="subject"' in text and "Take this off the list" not in text
+    taxes = tmp_path / "ta<x>es"  # a name is shown as words, never as markup
+    taxes.mkdir()
+    got, _ = hide_click(browser, "hide_add", str(taxes))
+    assert got.status == 303 and got.getheader("Location") == "/hide"
+    assert (runtime.state(box) / "hide.txt").read_text() == f"{taxes}\n"
+    _, raw = browser.ask("GET", "/hide")
+    assert "<x>" not in raw and "<script" not in raw
+    text = html.unescape(raw)
+    assert f"Added. {taxes} isn't there" in text and f"<h2>{taxes}</h2>" in text
+    assert "A folder" in text and text.count("Take this off the list") == 1
+    runtime.call(box, "hooks", {"on": ["hide-shell"]}, door="pipe")
+    hide_click(browser, "hide_remove", str(taxes))
+    _, text = browser.ask("GET", "/hide")
+    text = html.unescape(text)
+    assert "Taken off." in text and "In use: hide-shell is on" in text
+    assert (runtime.state(box) / "hide.txt").read_text() == ""
+    hide_click(browser, "hide_add", "/")
+    _, text = browser.ask("GET", "/hide")
+    assert "Nothing was done:" in text and "whole machine" in html.unescape(text)
+    assert kinds(box).count("seal") == 0  # a list beside the record, and no key
+
+
+def test_the_hide_page_is_held_to_the_same_table(box, browser, tmp_path):
+    got, text = browser.ask("GET", "/hide")  # no link opened yet
+    assert got.status == 403
+    got, _ = browser.click("hide_add", str(tmp_path), k="wrong")
+    assert got.status == 403
+    got, _ = browser.click("hide_add", str(tmp_path), origin="http://evil.example")
+    assert got.status == 403
+    assert not (runtime.state(box) / "hide.txt").exists()

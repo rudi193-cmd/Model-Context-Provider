@@ -6,8 +6,8 @@ since grown into the project's working list: what the owner threw in
 along the way, what was found when each line was held to the code, and
 the owner's rulings. A box is ticked when the thing is built here. A line
 starting **Note** was added afterwards: what was found, and what it still
-needs. Last held to the code on 2026-11-26. What is still open is
-gathered at the end, under "Open now".
+needs. Last held to the code on 2026-11-26, and the key's section again
+on 2026-11-28. What is still open is gathered at the end, under "Open now".
 
 ## Handoff: Model-Context-Provider (MCP → Provider)
 
@@ -497,7 +497,11 @@ working goes on the second list unless the owner says otherwise.
 
 ### Owed
 
-Nothing, as of 2026-11-19. Still under "Not yet seen in a real client"
+As of 2026-11-29, the owner's next work here: the key pair's stage 3, with
+stage 2 (the ports) in Willow before or beside it. The pin moved to a
+Willow with the key pair on 2026-11-28, and `hide.txt` has its page. The order and what
+each touches is under "The key in an account of its own", at "What is
+left". Before that, nothing since 2026-11-19. Still under "Not yet seen in a real client"
 above, for whenever the owner is at the keys: the desktop dialog, a
 folder skill, `share_forward` and a correction, a job that travels,
 `stored`/`remove`/`archive`, and the `mail` and `sms` importers.
@@ -1283,7 +1287,7 @@ key pair, then signed network requests through it.
 **Two levels, 2026-11-27 (the owner: "user friendly, not so restrictive
 that they would immediately delete it").** Kart contains a job; what the
 Provider promises is smaller, that the box can't be reached. So:
-- *`hide-shell`, built, not yet on in a real session:* `doors/hide.py`
+- *`hide-shell`, built, and on in a real session 2026-11-28 (below):* `doors/hide.py`
   becomes `bwrap --dev-bind / /` with a tmpfs over each hidden folder and
   nothing readable over each hidden file; all else as the person's shell.
   Hidden: the box, the key, `BOX.runtime`, `hide.txt`'s paths (no default
@@ -1311,6 +1315,218 @@ Provider promises is smaller, that the box can't be reached. So:
   default where bubblewrap is there; a page for `hide.txt` on the seal page.
 - *A thing the tests showed:* the word guards allow `cat` of the record by
   its path (they block the key's); `hide-shell` is what covers the record.
+
+**`hide-shell` in a real Claude Code session, 2026-11-28 (the owner turned
+it on, then off; #15 and #16 merged).** Every command went through the
+door. The box and `BOX.runtime` were empty folders, the owner's vault of
+keys (named in their `hide.txt`) an empty folder, the key nothing; a write
+in home landed, the network answered, a write into this checkout was
+refused. `~/.ssh` and `~/.config/gh` stayed, as this level means them to.
+- *Found and fixed (#16):* the emptied folder still held the path to the
+  key as an empty file, since the key was covered a second time inside a
+  folder already gone. What is inside a hidden folder is left to it.
+- *Found and fixed (#16):* a session was told "2 things waiting on their
+  seal" at its start and said so for two days after both were sealed. Each
+  prompt now counts again (`holds_changed`, `BOX.runtime/holds-told.json`)
+  and speaks only where the count differs from what that session was told.
+  One `seals-waiting` run a prompt: 0.2 s on a 5,100-row record. A guard
+  on the record's size was tried and taken out: every prompt writes rows.
+- *Found, not fixed:* **a door already running keeps the pin it started
+  with.** After a repin, this session's MCP server (started two pins
+  before) refused every call with `willow_unpinned`, naming the old pinned
+  copy; `willow_pin.py check` passed and a seal page started that day was
+  right. `/mcp` reconnect puts it right. The refusal's `next` tells the
+  person to run `willow_pin.py check`, which says all is well: it should
+  say the door is older than the pin and to reconnect it.
+- *Still as it was:* a command under the door runs as `unpriv_bwrap`, so no
+  Kart job from an assistant's shell while it is on; `hide.txt` has no page.
+- *Still to decide:* on by default where bubblewrap is there.
+
+**The key pair, stage 1, is in Willow (willow-memory/Willow#405, merged
+2026-11-28 as `d8e3bca4`, and pinned here the same day: only `kernel.py`
+moved).** What `kernel.py` has now, by its
+`docs/design/key-pair.md`:
+- Ed25519 in the standard library, with the one checking rule written
+  above (S < L, y < p, no small-order A or R, no cofactor, a public key of
+  prime order), held to RFC 8032 and to `vectors/ed25519.json` (122 cases
+  of the kernel's own making; the CCTV set has no licence file, so it was
+  not copied in);
+- two verbs, the person's own: `pair --box DIR --key FILE` writes the
+  public half as `pub` in `kernel.json`, makes `key` the private half's
+  file and keeps the HMAC secret as `old_key`; `rekey --box DIR` appends
+  one row that vouches for every seal and decline before it by row number,
+  after which `old_key` can go;
+- `seal` and `decline` on a paired box write a `sig` where they wrote a
+  `proof`; `sealed()` checks a signed row with `pub` alone. **A question,
+  `verify` and `out` on a box that is paired and rekeyed read no key.**
+  That is what account A, and a manager that asks every time, waited on;
+- a box that isn't paired is as it was, and a box whose settings name no
+  key still raises.
+Not in stage 1: the other four ports (they can't yet check a signed
+seal), the law's text (CONST-0-4), and a beat for a pair in `kernel.py
+test`.
+
+**What is left, in the order it has to go:**
+1. *Stage 2, Willow:* Go, TypeScript, Java, Rust and C# check a signed
+   seal by the same rule, held to `vectors/ed25519.json`; the law's text.
+2. ~~*The pin here, to a Willow with the pair.*~~ **Done 2026-11-28:**
+   the pin is `d8e3bca41263`, and each place was read against a paired box,
+   `tests/test_paired.py` holding what follows.
+   - *Found: none of the five places knew `old_key`,* the second secret
+     between `pair` and `rekey`. Now one reading of the box's settings
+     (`runtime.key_files`: `key`, and `old_key` while it is named) serves
+     them all: neither is named as a skill nor listed in a folder skill,
+     `hide-shell` takes both away, the managed settings refuse both to
+     Claude Code, and setup says "this account" while it can read either.
+   - *Found:* `kart-shell` hid only `key` (Willow's kart reads that one
+     itself); the runtime hands it the other on its `--hide` list.
+   - *Found:* a backup was kept in the old secret's folder (Willow's
+     `backup` refuses only `key`'s). The runtime refuses either's.
+   - *As they were, and held now:* a click on the seal page and a yes in the
+     desktop dialog write a `sig`, with the seal from before the pair still
+     standing; no backup holds either secret; and once the box is rekeyed
+     and both files are gone, `verify`, a question, what waits and a sealed
+     page all answer. That last is what account A waits on.
+   - *Found, not fixed, Willow's:* the word guard refuses a read of `key`
+     and lets one of `old_key` by (`hook_guard.py` reads `key` alone, as
+     `kart.py` and `backup.py` do). Seen by hand: `cat` and Read of the old
+     secret both passed the guard door. Until then `hide-shell`, the
+     managed settings, or running `rekey` soon after `pair` cover it.
+   - *Not looked at:* a way to pair from here (stage 3), and the words of
+     the seal page and setup, which still speak of one key.
+3. *Stage 3, here:* the key where the assistant's account can't read it
+   (A to D above, now possible since only sealing reads it), a way for the
+   person to pair from `set_up.py` or the seal page, and what the design
+   page says stage 3 must not miss: **`kernel.json` has to be the
+   keyholder's to write**, or an assistant swaps `pub` for one of its own.
+   **Way A, built 2026-11-29 on the owner's word ("let's try A"), not yet
+   run on a real machine: it needs their sudo.**
+   - *`set_up.py --box BOX --keyholder NAME`* prints the person's lines for
+     Linux and runs none: the account (no sign-in) joins the group of the
+     record's folder; the record and `BOX.runtime` become group-written and
+     setgid; **the kernel's `pair` runs as the keyholder**, so the private
+     half is born in `/var/lib/NAME` and is never a file of the person's;
+     `rekey` runs once as the administrator, the one account that can read
+     both keys; `kernel.json` is given to the keyholder, 644; then the seal
+     page is started as the keyholder. A record already paired is refused:
+     the kernel has no command that hands a private half over.
+   - *The keyholder joins the person's group,* rather than a new group both
+     join: it holds at once (a new group waits on the person signing in
+     again) and no file changes its group. The keyholder can then read what
+     the person's group can; it already holds the key.
+   - *Two accounts, one box:* where the box's folder is setgid, every door
+     and the seal page let the group write what they make
+     (`runtime.share_writes`), so neither leaves the other a file it can't
+     add to. Any other box is as it was.
+   - *Setup says who can change the record's settings* once there is a key
+     pair, and the seal page started from the person's own account says
+     which account holds the key instead of the kernel's `PermissionError`.
+   - ~~**Found, and not closed: `kernel.json` being the keyholder's file does
+     not make it the keyholder's to write.**~~ The folder is the person's (the
+     ruling: shared by a group), and a file in a folder you can write is
+     yours to replace by a rename. **Closed the first way, 2026-11-29, on the
+     owner's word ("go ahead"; the easiest for an everyday user, since the
+     record stays where it is):** the public half is written down a second
+     time under `/etc/model-context-provider/`, by the box's whole path
+     (`set_up.py --box BOX --anchor`, an administrator's line, now step 3 of
+     the keyholder's), and `runtime.decided` refuses every verb on every door
+     (`key_changed`) while `kernel.json` names another or none. The seal
+     page asks the runtime what waits before any seal, so it refuses too.
+     Setup has a row for it. A box with nothing written down is as it was.
+   - *All of it in one go:* `sudo python set_up.py --box BOX --keyholder NAME
+     --do-it` runs the same steps the lines print, from one list
+     (`keyholder_steps`), each as the account its line names, and stops at
+     the first that fails. It refuses unless it is the administrator, and
+     refuses a name an account already has. Tested with the commands
+     stood in for; **not run as an administrator anywhere yet.**
+   - *Going back:* `set_up.py --box BOX --keyholder-back` prints the lines
+     (with sudo and `--do-it`, runs them): the keyholder's folder and the
+     key in it become the person's where they lie, so `kernel.json` is never
+     rewritten here and no key is opened or copied; the settings file theirs
+     again; the written-down half removed; the account removed. Only a
+     folder this code made (`/var/lib/NAME`, NAME's) is undone.
+   - **What the written-down half doesn't hold, found while building it:**
+     it is by path, so an assistant running as the person could point its
+     own doors at another record with a key of its own (what names the
+     record to each client is the person's file); and the check is this
+     code, which is the person's to change too (setup's "who can change
+     this code" row). Both are the same step further: the code and the
+     clients' settings out of the person's account, which `--write managed`
+     begins for Claude Code. Not built.
+   - ~~*What stops sealing after it:* the seal page from the person's
+     account, its desktop launcher, and `seal_prompt.py` (`ask-here`).~~
+     **The keyholder's helper, built 2026-11-29 on the owner's word (way C,
+     with pinentry as the box the word is typed into, as willow-mcp asks
+     presence): `seal_helper.py`.** It runs as the keyholder from the
+     machine's start (systemd, `NAME-seal.service`), listens on
+     `/run/NAME/seal.sock` (the record's group, and the system's word on
+     who asks: the record's owner alone), and carries out the kernel's seal
+     or decline only on **the person's word**, asked by the seal page in
+     the desktop's own pinentry at every seal and decline. The word is kept
+     as a PBKDF2 sum in the keyholder's folder, set at a terminal by the
+     administrator's run (`--set-word`). A wrong word seals nothing, and the
+     wait before another is heard doubles, to five minutes. The page, its
+     launcher and the dialog seal again from the person's own account.
+     - *The helper runs from a copy only an administrator writes*
+       (`/usr/local/lib/model-context-provider/`: this code, and the pinned
+       Willow's files, checked against the pin; `set_up.py --helper NAME`),
+       by the system's Python, never the person's: code the person's
+       account can change, run as the keyholder, would hand the key over.
+       The page sends its pin's commit and the helper refuses another, so
+       a copy left behind says so instead of sealing with an older kernel.
+     - **First run as two real accounts, 2026-11-30, on a throwaway record:
+       it stopped at `pair`.** The keyholder couldn't start the person's own
+       Python: one folder on the way shut the person's group out (an access
+       list, `group::---`), and a member of a shut-out group is stopped even
+       where everyone else is let by. So joining the person's group can make
+       a path worse. Changed: the copy only an administrator writes is made
+       before any key (now step 3), and `pair`, `rekey`, the helper and the
+       page-as-keyholder all run from it by the system's Python, so nothing
+       the keyholder runs lies behind a folder of the person's or is theirs
+       to change; the keyholder tries the record before anything about
+       sealing changes; a command that can't be started is a plain refusal;
+       and `--do-it` goes on from an account it began and left before any
+       key. **Second run, the same day: it stopped at the keyholder's try
+       of the record,** which was mine to get wrong: it asked the `test`
+       command, and this machine's (the Rust coreutils) leaves out the
+       groups an account joined (seen: a file readable only through a
+       second group, `test -r` no, the system yes). The try is now the
+       system's own answer, by Python. **Third run: all of it ran.** The
+       helper is active under systemd, its socket `keeper:` the person's
+       group, 660; setup says the key is another account's (after one
+       more fix: a key in a folder that can't be looked into was "can't
+       be told") and the record held to its written-down half. **Then seen by
+       the owner, the same day ("it all worked as said"): a seal on the
+       page with the word typed in the real dialog (Wayland,
+       pinentry-gnome3), a wrong word refused, and the way back,** after
+       which the account, the service and the written-down half are gone
+       and the key's folder is the person's. Left behind by the way back,
+       on purpose: the administrator's copy of the code, and the key's
+       folder where the record names it.
+     - *Seen:* a seal through the helper, run from its installed copy, in
+       the tests, one account standing in for both and the dialog stood in
+       for. **Not seen: any of it as two real accounts; the real pinentry
+       dialog; the service under systemd.** All need the owner at the keys.
+     - *What it doesn't hold:* it knows the word, not the person. A program
+       running as them that drew a dialog like the real one, or changed the
+       page's code (theirs to change), could catch the word once, and then
+       seal. An assistant can also make the person wait: wrong words by the
+       socket hold the helper shut up to five minutes at a time. On X11 any
+       program can read another's dialog; on Wayland not.
+     - *Could do:* the `ask-here` dialog asks twice where there is a helper
+       (yes or no, then the word); one dialog would do. The word once for a
+       page's few minutes rather than at each seal, if each seal grates
+       (the owner chose each seal first). `--set-word` again changes the
+       word; setup has no line for it yet.
+   - *Not built:* macOS and Windows lines; more than one record for one
+     keyholder (the key is `/var/lib/NAME/key`).
+4. ~~*A page for `hide.txt`* on the seal page, and its word in `provider
+   hooks`.~~ **Done 2026-11-29:** `hide` on the person's door (the list,
+   `add`, `remove`; `runtime.hide_set`), the seal page's "What your
+   assistant's shell never has", and the list in `provider hooks`'s reply.
+   Refused: the whole machine, the person's whole home, a path that isn't
+   whole, and one with a comma or a `#`. Function before form: the page
+   works and has not been looked at for layout, nor seen in a real browser.
 
 **The steps, for when sealing can cross** (not to follow yet: today they
 would stop the seal page and the desktop prompt from sealing). The person

@@ -411,3 +411,279 @@ def test_cursors_managed_hooks_are_written_for_its_administrators_file(
     assert set_up.CURSOR_MANAGED.read_text() == "{}"
     monkeypatch.setattr(set_up.sys, "platform", "darwin")
     assert set_up.write_cursor_managed(box)[0].startswith("refused")
+
+
+def test_the_keyholder_lines_are_printed_and_nothing_is_run_or_written(
+    box, monkeypatch
+):
+    """Way A: the key in an account of its own. Setup prints the person's
+    lines, in order, and runs none; the private half is made by the kernel's
+    own pair as the keyholder, so no line copies or opens a key."""
+    ran = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a))
+    before = sorted(p.name for p in box.parent.iterdir())
+    record = (box / "record.jsonl").read_bytes()
+    if not sys.platform.startswith("linux"):
+        assert setup.keyholder(box, "keeper")[0].startswith("refused")
+        return
+    lines = setup.keyholder(box, "keeper")
+    said = "\n".join(lines)
+    assert not ran and sorted(p.name for p in box.parent.iterdir()) == before
+    assert (box / "record.jsonl").read_bytes() == record
+    order = ["sudo useradd --system --no-create-home --shell /usr/sbin/nologin keeper",
+             "sudo usermod -aG", "-m 700 /var/lib/keeper", "chmod -R g+rwX",
+             "-exec chmod g+s", "sudo -u keeper", "os.access", "--helper keeper",
+             "kernel.py pair --box", "--key /var/lib/keeper/key",
+             "--anchor", "rekey --box", "sudo chown keeper",
+             "--set-word /var/lib/keeper/word", "systemctl enable --now keeper-seal.service",
+             "seal_page.py"]  # fmt: skip
+    said = said[said.index("1. The account") :]  # past the line that runs them all
+    at = [said.index(word) for word in order]
+    assert at == sorted(at), at
+    # what the keyholder runs, and the administrator on a key, is the copy
+    # only an administrator writes, by the system's Python: never the person's
+    assert str(setup.LIB / "willow" / "kernel.py") in said and "--no-open" in said
+    assert str(runtime.WILLOW / "kernel.py") not in said
+    for ln in lines:
+        if "sudo -u keeper" in ln or " pair " in ln or " rekey " in ln:
+            assert sys.executable not in ln and str(setup.HERE) not in ln, ln
+    key = json.loads((box / "kernel.json").read_text())["key"]
+    # the old key is named once, as what to put away, and no line reads or copies it
+    assert [ln for ln in lines if key in ln] == [
+        ln for ln in lines if "Your old key" in ln
+    ]
+    assert "NOPASSWD" not in said and "doesn't hold yet" in said
+
+
+def test_the_keyholder_lines_are_refused_for_a_bad_name_and_a_paired_box(box, tmp_path):
+    if not sys.platform.startswith("linux"):
+        return
+    for name in ("", "Keeper", "a b", "x;rm -rf ~", "-u", "9lives", "a" * 40):
+        assert setup.keyholder(box, name)[0].startswith("refused"), name
+    made = runtime.willow("kernel.py", "pair", "--box", str(box),
+                          "--key", str(tmp_path / "half"))  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    got = setup.keyholder(box, "keeper")
+    assert got[0].startswith("refused") and "already has a key pair" in got[0]
+    code, out = run("--box", box, "--keyholder", "keeper")
+    assert code == 2 and "already has a key pair" in out
+
+
+def test_setup_says_who_can_change_the_records_settings_once_it_matters(
+    box, tmp_path, monkeypatch
+):
+    """kernel.json names the public half every seal is checked by. Said only
+    where there is one, or the file is already out of reach; a file this
+    account can't write in a folder it can is still its to replace."""
+    name = "who can change your record's settings"
+
+    def row():
+        return next((r for r in setup.check(box) if r[0] == name), None)
+
+    assert row() is None  # no key pair: the key's own row says it all
+    made = runtime.willow("kernel.py", "pair", "--box", str(box),
+                          "--key", str(tmp_path / "half"))  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    assert row()[1] is None and "could put its own there" in row()[2]
+    if hasattr(os, "getuid"):
+        mine, real = {box, box / "kernel.json"}, os.access
+        cannot = set(mine)
+        monkeypatch.setattr(
+            os, "access",
+            lambda p, mode, **k: False if mode == os.W_OK and Path(p) in cannot
+            else real(p, mode, **k),
+        )  # fmt: skip
+        assert setup.settings_writer(box) == "another account"
+        assert row()[1] is True and "can't put a key of its own" in row()[2]
+        cannot.discard(box)  # the file another's, the folder still theirs
+        assert setup.settings_writer(box) == "this account"
+
+
+def test_a_box_two_accounts_share_is_written_for_its_group(box):
+    """A setgid box is one a keyholder seals in: what a door makes there, the
+    group can write. Any other box is left to the person's own umask."""
+    if not hasattr(os, "umask"):
+        return
+    was = os.umask(0o022)
+    try:
+        runtime.share_writes(box)
+        assert os.umask(0o022) == 0o022  # not shared: nothing changed
+        beside = runtime.state(box)
+        for d in (box, beside):
+            d.chmod(d.stat().st_mode | 0o2070)
+        if not box.stat().st_mode & 0o2000:  # a system that won't keep setgid
+            return
+        runtime.call(box, "hooks", {"off": ["hook-leaks"]}, door="pipe")
+        assert (beside / "hooks.txt").stat().st_mode & 0o060 == 0o060
+        assert os.umask(0o022) == 0o002
+        runtime.share_writes(box.parent / "no-box")  # nothing there: nothing changed
+        assert os.umask(0o022) == 0o022
+    finally:
+        os.umask(was)
+
+
+def anchors(monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime, "ANCHORS", tmp_path / "anchors")
+    return tmp_path / "anchors"
+
+
+def test_a_public_half_written_down_holds_the_record_to_it(box, tmp_path, monkeypatch):
+    """The folder a record is in is the person's, so its settings can be
+    replaced by anything running as them. Where an administrator wrote the
+    public half down, every door refuses the record while it names another,
+    and setup says which names what."""
+    at = anchors(monkeypatch, tmp_path)
+    assert setup.write_anchor(box)[0].startswith("refused")  # no key pair yet
+    assert not at.exists()
+    made = runtime.willow("kernel.py", "pair", "--box", str(box),
+                          "--key", str(tmp_path / "half"))  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    assert runtime.anchor_wrong(box) == ""  # nothing written down: nothing held
+    name = "the key your record is held to"
+    assert not [r for r in setup.check(box) if r[0] == name]
+    assert setup.write_anchor(box)[0].startswith("Written down")
+    f = runtime.anchor_file(box)
+    cfg = json.loads((box / "kernel.json").read_text())
+    assert json.loads(f.read_text()) == {"box": str(box.resolve()), "pub": cfg["pub"]}
+    assert [r[1] for r in setup.check(box) if r[0] == name] == [True]
+    assert runtime.call(box, "waiting", door="pipe")["state"] != "refused"
+    kept = (box / "kernel.json").read_text()
+    for other in (
+        {**cfg, "pub": "ab" * 32},
+        {k: v for k, v in cfg.items() if k != "pub"},
+    ):
+        (box / "kernel.json").write_text(json.dumps(other))  # an assistant's own key
+        for door in ("pipe", "mcp", "page", "hook"):
+            got = runtime.call(box, "waiting", door=door)
+            assert (got["state"], got["code"]) == ("refused", "key_changed"), door
+        assert [r[1] for r in setup.check(box) if r[0] == name] == [False]
+    (box / "kernel.json").write_text(kept)
+    assert runtime.call(box, "waiting", door="pipe")["state"] != "refused"
+    f.write_text("not json")  # one that can't be read is trusted no further
+    assert runtime.call(box, "waiting", door="pipe")["code"] == "key_changed"
+
+
+def test_the_keyholder_steps_run_in_one_go_only_as_an_administrator(
+    box, tmp_path, monkeypatch
+):
+    """--do-it runs what --keyholder prints, command for command, each as the
+    account its line names, and stops at the first that fails. Not as an
+    administrator it runs nothing."""
+    if not sys.platform.startswith("linux"):
+        return
+    ran = []
+
+    def fake(fail=None):
+        def run(who, argv, at, name):
+            ran.append((who, argv))
+            return (1, "no") if fail and fail in argv else (0, "fine")
+
+        return run
+
+    assert setup.keyholder_now(box, "keeper9", fake(), root=False)[0].startswith(
+        "refused"
+    )
+    assert not ran
+    me = setup.owner_of(box)
+    assert setup.keyholder_now(box, me, fake(), root=True)[0].startswith("refused")
+    assert not ran  # an account already there is never given a key
+    out = setup.keyholder_now(box, "keeper9", fake(), root=True)
+    assert "Done: all 15 ran." in out and "asks for your word" in out[-1]
+    printed = "\n".join(setup.keyholder(box, "keeper9"))
+    for who, argv in ran:  # each is a line the person could have typed instead
+        assert setup.typed(who, argv, "keeper9") in printed
+    assert [w for w, _ in ran] == ["root"] * 3 + ["you"] * 2 + [
+        "keeper9", "root", "keeper9",
+    ] + ["root"] * 7  # fmt: skip
+    assert [a for _, a in ran if "pair" in a][0][-1] == "/var/lib/keeper9/key"
+    ran.clear()
+    out = setup.keyholder_now(box, "keeper9", fake(fail="pair"), root=True)
+    assert len(ran) == 8 and any(ln.startswith("refused") for ln in out)
+    assert "Done" not in out[-1]
+    # one this began and left before any key (no sign-in) is gone on from
+    import pwd
+
+    real = pwd.getpwnam
+    begun = pwd.struct_passwd(("keeper9", "x", 993, 970, "", "/", "/usr/sbin/nologin"))
+    monkeypatch.setattr(pwd, "getpwnam", lambda n: begun if n == "keeper9" else real(n))
+    ran.clear()
+    out = setup.keyholder_now(box, "keeper9", fake(), root=True)
+    assert "Done: all 14 ran." in out and ran[0][1][0] == "usermod"
+    # a command that can't be started is one that failed, not a traceback
+    code, told = setup.run_as("root", [str(tmp_path / "no-such-program")], box, "x")
+    assert code == 126 and "couldn't be started" in told
+    code, said = run("--box", box, "--keyholder", "keeper9", "--do-it")
+    assert code == 2 and "takes an administrator" in said
+    assert not json.loads((box / "kernel.json").read_text()).get("pub")
+
+
+def test_going_back_from_a_keyholder_is_printed_and_refused_where_there_is_none(
+    box, tmp_path, monkeypatch
+):
+    """The undo gives the key's folder back where it lies, so the record's
+    settings are never rewritten here and no key is opened or copied. A
+    record whose key is already the person's has nothing to undo."""
+    if not sys.platform.startswith("linux"):
+        return
+    assert "already kept in your own account" in setup.keyholder_back(box)[0]
+    code, said = run("--box", box, "--keyholder-back")
+    assert code == 2 and "already kept" in said
+    # a key in a keyholder's folder, as this code makes one, seen without one
+    import pwd
+
+    at = Path("/var/lib/keeper9")
+    key, real_stat, real_dir = at / "key", Path.stat, Path.is_dir
+    monkeypatch.setattr(runtime, "key_files", lambda b: [key])
+    monkeypatch.setattr(Path, "is_dir", lambda p: p == at or real_dir(p))
+    other = os.stat_result((0o40700, 1, 1, 1, 64999, 64999, 0, 0, 0, 0))
+    monkeypatch.setattr(
+        Path, "stat", lambda p, **k: other if p == at else real_stat(p, **k)
+    )
+    monkeypatch.setattr(
+        pwd,
+        "getpwuid",
+        lambda u, real=pwd.getpwuid: (
+            pwd.struct_passwd(("keeper9", "x", u, u, "", "/", ""))
+            if u == 64999
+            else real(u)
+        ),
+    )
+    lines = setup.keyholder_back(box)
+    said = "\n".join(lines)
+    order = [
+        "sudo chown -R",
+        "/var/lib/keeper9",
+        "kernel.json",
+        f"sudo rm -f {runtime.anchor_file(box)}",
+        "sudo userdel keeper9",
+    ]
+    places = [said.index(w) for w in order]
+    assert places == sorted(places), said
+    assert "--keyholder-back --do-it" in said and "systemctl" not in said
+    monkeypatch.setattr(setup, "UNITS", tmp_path)  # with a helper: it goes first
+    (tmp_path / "keeper9-seal.service").write_text("")
+    with_helper = "\n".join(setup.keyholder_back(box))
+    order = ["sudo systemctl disable --now keeper9-seal.service",
+             "/var/lib/keeper9/word", "sudo chown -R", "sudo userdel keeper9"]  # fmt: skip
+    places = [with_helper.index(w) for w in order]
+    assert places == sorted(places), with_helper
+    # sudo keeps no WILLOW: every line that runs setup as another names it
+    for ln in [*lines, *setup.keyholder(box, "keeper8")]:
+        assert "set_up.py" not in ln or "env WILLOW=" in ln, ln
+
+
+def test_a_key_in_a_folder_this_account_cant_look_into_is_anothers(tmp_path):
+    """Seen on the first real keyholder: its folder is shut, so the key can't
+    even be asked after. That is another account's key, not an unknown."""
+    if not hasattr(os, "getuid") or os.getuid() == 0:
+        return
+    shut = tmp_path / "shut"
+    shut.mkdir()
+    (shut / "key").write_text("")
+    shut.chmod(0)
+    try:
+        assert setup.key_reader(shut / "key") == "another account"
+        assert setup.keys_reader([shut / "key"]) == "another account"
+    finally:
+        shut.chmod(0o700)
+    assert setup.key_reader(tmp_path / "none") == ""

@@ -65,6 +65,8 @@ import platform
 import re
 import secrets
 import shlex
+import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -78,7 +80,7 @@ import runtime  # noqa: E402
 
 SUBJECT = re.compile(r"proposal:[0-9a-f]{64}")
 ACTS = ("seal", "decline", "later", "back", "stop", "turn_on", "turn_off")
-PAGES = ("/", "/shared", "/status", "/promises", "/tools", "/hooks")
+PAGES = ("/", "/shared", "/status", "/promises", "/tools", "/hooks", "/hide")
 MOST = 8192  # bytes of a form; ours are a few hundred
 
 HEADERS = {
@@ -269,10 +271,112 @@ def decide(box: Path, act: str, subject: str) -> dict:
         if got.get("state") != "listed":
             return got
         return {"state": "hooked", "hook": subject, "on": act == "hook_on"}
+    if act in ("hide_add", "hide_remove"):  # hide.txt: the runtime's list
+        got = runtime.call(box, "hide", {act[5:]: subject}, door="page")
+        if got.get("state") != "listed":
+            return got
+        return {"state": "hid" if act == "hide_add" else "shown", "path": subject}
     if act not in ACTS or not SUBJECT.fullmatch(subject):
         return {"state": "refused", "why": "that isn't something this page does"}
     if act in ("later", "back", "stop"):  # the runtime's, and no key
         return runtime.call(box, act, subject, door="page")
+    at = runtime.helper_for(box)
+    if at is not None:  # the key in an account of its own, behind your word
+        return handed(box, at, act, subject)
+    return carried(box, act, subject)
+
+
+#: the programs that ask for a passphrase on a desktop, as seal_prompt.py's
+PINENTRIES = ("pinentry", "pinentry-gnome3", "pinentry-qt", "pinentry-gtk-2",
+              "pinentry-x11", "pinentry-mac")  # fmt: skip
+WORD_WAIT = 300  # seconds a dialog nobody answers is left up
+
+
+def word_asked(what: str) -> str | None:
+    """Your word, asked in the system's own passphrase dialog, which no
+    page and no session draws: the word typed, or None for Not now, a
+    dialog nobody answered, or no dialog to ask with. Never kept, never
+    written anywhere."""
+    program = next(filter(shutil.which, PINENTRIES), None)
+    if program is None:
+        return None
+
+    def esc(text: str) -> str:
+        return text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+
+    said = "\n".join([
+        "SETTITLE Your record", f"SETDESC {esc(what)}", "SETPROMPT Your word:",
+        "SETOK Yes", "SETCANCEL Not now", f"SETTIMEOUT {WORD_WAIT}", "GETPIN",
+        "BYE", "",
+    ])  # fmt: skip
+    try:
+        run = subprocess.run([program], input=said, capture_output=True, text=True,
+                             timeout=WORD_WAIT + 30, check=False)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    # a greeting, six settings, then the answer: a line of data, or an error
+    got = [ln.rstrip("\r") for ln in run.stdout.splitlines()]
+    if len(got) < 8 or any(not ln.startswith("OK") for ln in got[:7]):
+        return None
+    if not got[7].startswith("D "):
+        return None
+    return urllib.parse.unquote(got[7][2:])
+
+
+def handed(box: Path, at: Path, act: str, subject: str) -> dict:
+    """A seal or a decline handed to the keyholder's helper with your word,
+    asked for here and now. This account can't read the key, so nothing
+    here could carry it out; the helper does, exactly as `carried` would."""
+    got = runtime.call(box, "waiting", door="page")
+    if got.get("state") == "refused":
+        return got
+    waits = {w["seal"]: w for w in got.get("waiting", [])}
+    if subject not in waits:
+        return {"state": "refused", "why": "that isn't waiting on your seal"}
+    w = waits[subject]
+    what = (f"{'Seal' if act == 'seal' else 'Decline'} this {shown_as(w)}"
+            f"{': ' + str(w['path']) if w.get('path') else ''}?\n\n"
+            "Type your word to say it is you.")  # fmt: skip
+    word = word_asked(what)
+    if word is None:
+        return {"state": "refused",
+                "why": "your word wasn't given, so nothing was done; it still waits"}  # fmt: skip
+    try:
+        pin = runtime.willow_pin.load(runtime.PIN)["commit"]
+    except (OSError, ValueError, KeyError):
+        pin = ""
+    asked = {"act": act, "seal": subject, "word": word, "pin": pin}
+    del word
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(120)
+            s.connect(str(at))
+            s.sendall((json.dumps(asked) + "\n").encode("utf-8"))
+            data = b""
+            while b"\n" not in data and len(data) < 65536:
+                more = s.recv(65536)
+                if not more:
+                    break
+                data += more
+        back = json.loads(data.decode("utf-8"))
+    except (OSError, ValueError):
+        back = None
+    finally:
+        asked.clear()
+    if not isinstance(back, dict) or back.get("state") not in (
+        "sealed", "declined", "refused",
+    ):  # fmt: skip
+        return {"state": "refused",
+                "why": "the helper that seals with your key didn't answer; an "
+                       "administrator can look at it (systemctl status)"}  # fmt: skip
+    return back
+
+
+def carried(box: Path, act: str, subject: str) -> dict:
+    """The kernel's own seal or decline, on one thing that waits, by the
+    account that can read the key: the person's own, or a keyholder's."""
+    if act not in ("seal", "decline") or not SUBJECT.fullmatch(subject):
+        return {"state": "refused", "why": "that isn't something this page does"}
     got = runtime.call(box, "waiting", door="page")
     if got.get("state") == "refused":  # Willow off its pin, or a broken record
         return got
@@ -281,6 +385,12 @@ def decide(box: Path, act: str, subject: str) -> dict:
     run = runtime.willow("kernel.py", act, "--box", str(box), subject)
     if run.returncode != 0:
         why = (run.stderr or run.stdout).strip().removeprefix("refused: ")
+        if held := runtime.account_holding_key(box):  # the key in an account of its own
+            why = (f"your key is kept in the account {held}, which this page isn't "
+                   f"running as, and no helper of {held}'s is listening to seal on "
+                   f"your word (an administrator can look: systemctl status "
+                   f"{held}-seal.service). Or it seals when it is started as {held}; "
+                   "python set_up.py --box BOX --keyholder NAME prints that line")  # fmt: skip
         return {"state": "refused", "why": why or "the kernel refused"}
     return {"state": "sealed" if act == "seal" else "declined",
             "seal": subject, "said": run.stdout.strip()}  # fmt: skip
@@ -317,6 +427,14 @@ def note_of(got: dict) -> tuple[str, str]:
             )
         return (f"Turned off. {got['hook']} isn't asked from now on, and writes "
                 "nothing on your record."), ""  # fmt: skip
+    if state == "hid":
+        return (f"Added. {got['path']} isn't there for the next command an "
+                "assistant's shell runs, where hide-shell or kart-shell is on."), ""  # fmt: skip
+    if state == "shown":
+        return (f"Taken off. {got['path']} is there again for the next command "
+                "an assistant's shell runs."), ""  # fmt: skip
+    if got.get("code") == "hide_refused" and got.get("why"):
+        return f"Nothing was done: {got['why']}.", "refused"
     say = " ".join(x for x in (got.get("say"), got.get("next")) if x)
     return "Nothing was done: " + (say or got.get("why") or "refused") + ".", "refused"
 
@@ -746,7 +864,8 @@ def shell(box: Path, token: str, at: str, parts: list[str]) -> str:
               "/status": "How things stand",
               "/promises": "What a model can never do",
               "/tools": "What a model is offered",
-              "/hooks": "What runs around your assistant"}  # fmt: skip
+              "/hooks": "What runs around your assistant",
+              "/hide": "What your assistant’s shell never has"}  # fmt: skip
     nav = " · ".join(
         f"<strong>{esc(t)}</strong>" if href == at else f'<a href="{href}">{esc(t)}</a>'
         for href, t in titles.items()
@@ -914,6 +1033,57 @@ def hooks_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
     return shell(box, token, "/hooks", parts)
 
 
+def hide_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
+    """What an assistant's shell never has: the runtime's `hide`, which is
+    hide.txt beside the record. What is always gone, said once; a card for
+    each path the person named, with a button to take it off; a box to add
+    one. The list is the runtime's, and no key is needed."""
+    parts = []
+    if note[0]:
+        parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
+    got = runtime.call(box, "hide", door="page")
+    if got.get("state") == "refused":
+        say = " ".join(x for x in (got.get("say"), got.get("next")) if x)
+        parts.append(f'<section class="card note refused">{esc(say)}</section>')
+    runs = got.get("runs", [])
+    parts.append(
+        '<section class="card"><p class="kind">'
+        + (f"In use: {esc(' and '.join(runs))} "
+           f"{'is' if len(runs) == 1 else 'are'} on" if runs else
+           "Not in use: hide-shell and kart-shell are both off")
+        + "</p><p>Where one of them is on, a command your assistant’s shell runs "
+        "never has your record, its key, or the runtime’s folder beside it. "
+        "What else it should never have is yours to say here: a file or a "
+        "folder, by its path. An empty folder stands where a folder was, and "
+        "nothing readable where a file was.</p>"
+        '<p class="soft">Hide what a command needs and it stops working: '
+        "without <code>~/.ssh</code>, <code>git push</code> fails. Turn them on "
+        'or off under <a href="/hooks">What runs around your assistant</a>.</p>'
+        "</section>"
+    )  # fmt: skip
+    for h in got.get("hidden", []):
+        parts.append(
+            f'<section class="card"><p class="kind">{esc(h["there"][:1].upper() + h["there"][1:])}'
+            f"</p><h2>{esc(h['path'])}</h2>"
+            '<div class="acts">'
+            + button(token, "hide_remove", h["path"], "Take this off the list", at="/hide")
+            + "</div></section>"
+        )  # fmt: skip
+    parts.append(
+        '<section class="card"><h2>Add a file or a folder</h2>'
+        '<form method="post" action="/act">'
+        f'<input type="hidden" name="k" value="{esc(token)}">'
+        '<input type="hidden" name="act" value="hide_add">'
+        '<input type="hidden" name="at" value="/hide">'
+        "<p><label>Its path (<code>~</code> is your home) "
+        '<input type="text" name="subject" size="40" required '
+        'autocomplete="off" spellcheck="false"></label></p>'
+        '<button class="hide_add" type="submit">Never in my assistant’s shell</button>'
+        "</form></section>"
+    )
+    return shell(box, token, "/hide", parts)
+
+
 def promises_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
     """What a model can never do, from the code itself: the runtime's
     `promises`, each part a card. It only shows; nothing on it changes anything."""
@@ -996,7 +1166,7 @@ def handler(box: Path, secret: str):
             note, Page.note = Page.note, ("", "")
             show = {"/": page, "/shared": shared_page, "/status": status_page,
                     "/promises": promises_page, "/tools": tools_page,
-                    "/hooks": hooks_page}  # fmt: skip
+                    "/hooks": hooks_page, "/hide": hide_page}  # fmt: skip
             self.say(200, show[url.path](box, secret, note))
 
         def do_POST(self):
@@ -1153,6 +1323,7 @@ def main(argv: list[str]) -> int:
     if not (box / "kernel.json").is_file():
         print(f"There's no record at {box}. Name your record with --box.", file=sys.stderr)  # fmt: skip
         return 2
+    runtime.share_writes(box)  # run as a keyholder, it writes for both accounts
     if launch:
         code, said = launcher(box, "--write" in opts, Path.home(), platform.system())
         print(said, file=sys.stderr if code else sys.stdout)

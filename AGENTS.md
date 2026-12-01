@@ -6,11 +6,15 @@ Read [README.md](README.md) first: the two lines are the whole design.
   and the runtime has none either. Two programs carry out a seal or a
   decline, each on the person's click, by the kernel's own command:
   `seal_page.py`, and `seal_prompt.py`, which asks in a desktop dialog about
-  a session's grant and nothing else. Neither is a door, no door imports
-  either, and the kernel reads the key, never this code. The runtime starts
-  `seal_prompt.py` only where the person turned it on (`ask-here` beside the
-  box). Never start either yourself, open the page's link, or click or
-  answer either for the person, with any tool. The key is the user's.
+  a session's grant and nothing else. Where the key is kept in an account
+  of its own, both hand the click to `seal_helper.py`, which runs as that
+  account and seals only on the person's word, asked in a dialog on their
+  desktop. None is a door, no door imports any, and the kernel reads the
+  key, never this code. The runtime starts `seal_prompt.py` only where the
+  person turned it on (`ask-here` beside the box). Never start any of them
+  yourself, open the page's link, speak to the helper's socket, or click,
+  type or answer for the person, with any tool. The key and the word are
+  the user's.
 - **A door decides nothing.** It imports `runtime` and nothing else that
   decides; `tests/test_doors.py` fails it otherwise. A new door gets a line
   in `runtime.FACES`, or it is treated as facing a model.

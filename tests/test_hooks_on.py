@@ -4,6 +4,7 @@ Fewer hooks, fewer rows on the record. The guard of the key and the record
 is never off, and nothing here is a model's to switch."""
 
 import json
+from pathlib import Path
 
 import runtime
 
@@ -117,3 +118,49 @@ def test_a_model_has_no_switch(box):
     got = runtime.call(box, "hooks", {"off": ["hook-leaks"]}, door="mcp")
     assert got["state"] == "refused" and got["code"] == "no_verb"
     assert on(box)["hook-leaks"] is True
+
+
+def hide(box, arg=None):
+    return runtime.call(box, "hide", arg, door="pipe")
+
+
+def test_the_person_adds_and_takes_off_what_a_shell_never_has(box, tmp_path):
+    """hide.txt beside the record, by the person's own door: a path as they
+    wrote it, their remarks kept, and hide-shell reads the same file."""
+    f = runtime.state(box) / "hide.txt"
+    assert hide(box) == {"state": "listed", "hidden": [], "runs": []}
+    assert not f.exists()  # listing writes nothing
+    f.write_text("# the other keys\n~/no-such-vault  # mine\n")
+    taxes = tmp_path / "taxes"
+    taxes.mkdir()
+    got = hide(box, {"add": str(taxes)})
+    assert got["hidden"] == [{"path": "~/no-such-vault", "there": "not there now"},
+                             {"path": str(taxes), "there": "a folder"}]  # fmt: skip
+    assert f.read_text() == f"# the other keys\n~/no-such-vault  # mine\n{taxes}\n"
+    assert taxes.resolve() in runtime.hide_places(box)[0]
+    assert hide(box, {"add": f"{taxes}/"})["state"] == "listed"  # there already
+    assert f.read_text().count(str(taxes)) == 1
+    assert runtime.call(box, "hooks", door="pipe")["hide"] == ["~/no-such-vault", str(taxes)]  # fmt: skip
+    hide(box, {"remove": "~/no-such-vault"})
+    assert f.read_text() == f"# the other keys\n{taxes}\n"
+    runtime.call(box, "hooks", {"on": ["hide-shell"]}, door="pipe")
+    assert hide(box, {"remove": str(taxes)}) == {
+        "state": "listed", "hidden": [], "runs": ["hide-shell"]}  # fmt: skip
+
+
+def test_a_path_that_cannot_be_hidden_is_refused_and_nothing_is_written(box, tmp_path):
+    f = runtime.state(box) / "hide.txt"
+    for arg in ({"add": "/"}, {"add": "~"}, {"add": str(Path.home().parent)},
+                {"add": "taxes"}, {"add": ""}, {"add": "/a,b"}, {"add": "/a#b"},
+                {"add": "/a\nb"}, {"add": ["/a"]}, {"remove": "/not/listed"},
+                {"add": "/a", "remove": "/b"}):  # fmt: skip
+        got = hide(box, arg)
+        assert got["state"] == "refused" and got["code"] == "hide_refused", arg
+    assert not f.exists()
+
+
+def test_no_model_has_the_list_or_the_way_to_change_it(box, tmp_path):
+    for arg in (None, {"add": str(tmp_path)}):
+        got = runtime.call(box, "hide", arg, door="mcp")
+        assert got["state"] == "refused", got
+    assert not (runtime.state(box) / "hide.txt").exists()
