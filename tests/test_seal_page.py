@@ -171,10 +171,7 @@ def test_a_session_and_a_sentence_are_each_said_as_what_they_are(box, browser):
     assert " × " not in shown and "bite" not in shown.split("<details")[0]
     assert "asked of your files" in text and "handed in for your seal" in text
     assert "Said of the page you sealed from garden.md" in text
-    assert (
-        "2 things wait on your seal: a model’s sentence and a session’s actions."
-        in text
-    )
+    assert "A model’s sentence and a session’s actions." in text
     for w in runtime.call(box, "waiting", door="pipe")["waiting"]:
         browser.click("seal", w["seal"])
     assert runtime.call(box, "waiting", door="pipe")["state"] == "empty"
@@ -558,7 +555,7 @@ def test_a_note_is_headed_as_a_note_to_keep(box, browser):
     browser.open()
     text = browser.page()
     assert "A note to keep" in text and "A suggestion" not in text
-    assert "1 thing waits on your seal: a note." in text
+    assert '<p class="count">A note.</p>' in text
 
 
 def test_what_is_most_at_stake_comes_first_and_is_counted(box, browser):
@@ -567,7 +564,7 @@ def test_what_is_most_at_stake_comes_first_and_is_counted(box, browser):
     runtime.call(box, "grant", door="mcp", where="/work/a", session="s1")
     browser.open()
     text = browser.page()
-    assert ("3 things wait on your seal: a session asking to read your files, "
+    assert ("A session asking to read your files, "
             "a page to share and a note.") in text  # fmt: skip
     kinds = re.findall(r'<p class="kind">([^<]+)</p>', text)
     assert kinds == ["A session asking to read your files", "A page to share",
@@ -664,6 +661,9 @@ def test_home_says_first_whether_anything_needs_you(box, browser):
     text = browser.page()
     assert 'class="ring waits"><b>1</b>' in text
     assert "<h1>1 thing needs you.</h1>" in text
+    assert '<p class="count">A page to share.</p>' in text  # the count once, above
+    assert '<p class="says">Allowing gives this page' in text  # said as the button
+    assert '<p class="says">A seal' not in text
     assert '<section class="card needs">' in text and "Allow: share this page" in text
     assert "<script" not in text
 

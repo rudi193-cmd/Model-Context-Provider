@@ -681,16 +681,21 @@ def shown_as(w: dict) -> str:
     return kind
 
 
-def counted(now: list) -> str:
-    """How many wait, and of what, most at stake first."""
+def kinds_said(now: list) -> str:
+    """What waits, by kind, most at stake first: "a page to share and 2
+    notes"."""
     by: dict = {}
     for w in now:
         by[shown_as(w)] = by.get(shown_as(w), 0) + 1
     said = [NAMED[k][0] if by[k] == 1 else f"{by[k]} {NAMED[k][1]}"
             for k in ORDER if k in by]  # fmt: skip
-    listed = said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
+    return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
+
+
+def counted(now: list) -> str:
+    """How many wait, and of what, most at stake first."""
     n = len(now)
-    return f"{n} thing{'s' * (n != 1)} wait{'s' * (n == 1)} on your seal: {listed}."
+    return f"{n} thing{'s' * (n != 1)} wait{'s' * (n == 1)} on your seal: {kinds_said(now)}."
 
 
 def card(box: Path, token: str, w: dict) -> str:
@@ -722,7 +727,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 else ""
             )
         )
-        line = "A seal says these actions were yours. It lets no page leave."
+        line = "Allowing says these actions were yours. It lets no page leave."
         more = ("Sealing says these actions were yours. It lets no page leave: a "
                 "page leaves only on its own seal.")  # fmt: skip
         sealing = "Allow: these were my actions"
@@ -735,7 +740,7 @@ def card(box: Path, token: str, w: dict) -> str:
             f"<h2>{esc(n)} passage{'s' * (n != 1)} of your folder, for one "
             "question</h2>" + passages_shown(pv)
         )
-        line = ("A seal gives this page to a model for this question, withheld, "
+        line = ("Allowing gives this page to a model for this question, withheld, "
                 "until it changes or you stop it.")  # fmt: skip
         more = ("This is the page as it would leave, with names, numbers and "
                 "addresses withheld. Sealing lets it be given to a model for "
@@ -753,7 +758,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 else ""
             )
         )
-        line = "A seal keeps this sentence in your record."
+        line = "Allowing keeps this sentence in your record."
         more = (f"{esc(w.get('claim', ''))}. Sealing keeps it in your record, at "
                 f"{esc(w.get('path', ''))}.")  # fmt: skip
         sealing = "Allow: keep this sentence"
@@ -763,7 +768,7 @@ def card(box: Path, token: str, w: dict) -> str:
             f"<h2>{esc(w.get('claim') or 'A report from your files')}</h2>"
             f"<pre>{esc(data.strip())}</pre>"
         )
-        line = "Sealing this now gives it to no one; decline it to clear it."
+        line = "Allowing this now gives it to no one; decline it to clear it."
         more = ("These are lines of your own files, as they would leave, with "
                 "names, numbers and addresses withheld. This one was asked for "
                 "before a report stopped waiting on a seal of its own: sealing "
@@ -844,8 +849,8 @@ def card(box: Path, token: str, w: dict) -> str:
             + (f"<h2>{esc(title)}</h2>" if title else "")
             + f"<blockquote>{esc(data.strip()[:2000])}</blockquote>"
         )
-        line = ("A seal keeps it; a model may then be given it, withheld."
-                if note else f"A seal writes it to {esc(w.get('path', ''))}.")  # fmt: skip
+        line = ("Allowing keeps it; a model may then be given it, withheld."
+                if note else f"Allowing writes it to {esc(w.get('path', ''))}.")  # fmt: skip
         more = f"Sealing writes it to {esc(w.get('path', ''))}." + (
             " A model may then be given this note, withheld as a page is."
             if note else "")  # fmt: skip
@@ -922,7 +927,8 @@ def page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
             f"{esc(headline(now, refused))}</h1>"
             f'<p class="soft">{"" if refused else esc(sub)}</p></div></div>')  # fmt: skip
     if now:
-        parts.append(f'<p class="count">{esc(counted(now))}</p>')
+        what = kinds_said(now)  # the count is in the headline: here, only what
+        parts.append(f'<p class="count">{esc(what[:1].upper() + what[1:])}.</p>')
     parts += [card(box, token, w).replace('class="card"', 'class="card needs"', 1)
               for w in now]  # fmt: skip
     parts.append(reading_card(box, token))
@@ -1041,7 +1047,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
         + f"</nav>{sub}{head or f'<h1>{esc(titles[at])}</h1>'}"
         + "".join(parts)
         + f'<footer class="soft">Your record: {esc(box)}. This page is on this '
-        "machine only. A seal or a decline is proved with your key, which this "
+        "machine only. Allowing or declining is proved with your key, which this "
         "page never reads, shows or sends.</footer></body></html>"
     )
 

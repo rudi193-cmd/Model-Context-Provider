@@ -14,7 +14,8 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   How things stand. The first step of taking Willow's workspace mockups to
   an everyday person; still no script on the page. The buttons say
   Allow ("Allow: share this page", "Allow for this session"), here and in
-  the desktop dialog; what they do is the same seal, with your key.
+  the desktop dialog, and the line above each says what allowing does;
+  what they do is the same seal, with your key.
 - **What left under a grant says where it came from, at your own time.**
   A page given to a session you let in was logged with no passages, so
   What you've shared said "the page you sealed:" and then nothing. It now
