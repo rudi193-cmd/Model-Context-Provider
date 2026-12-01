@@ -3,9 +3,11 @@
     python seal_page.py --box DIR [--port N] [--no-open] [--idle MINUTES]
     python seal_page.py launcher --box DIR [--write]
 
-It prints a link and opens it in your browser. The page shows what waits on
-your seal, each as what it is: a session's actions, a page a model would be
-given (as it would leave, withheld), or a model's sentence. Under each:
+It prints a link and opens it in your browser, on Home: whether anything
+needs you, who can read your files now (with Stop), and what has left
+lately. What waits on your seal is shown there each as what it is: a
+session's actions, a page a model would be given (as it would leave,
+withheld), or a model's sentence. Under each:
 
 - **Seal**: the kernel's own `seal`, proved with your key.
 - **Decline**: the kernel's own `decline`, proved with your key, and final.
@@ -80,7 +82,15 @@ import runtime  # noqa: E402
 
 SUBJECT = re.compile(r"proposal:[0-9a-f]{64}")
 ACTS = ("seal", "decline", "later", "back", "stop", "turn_on", "turn_off")
-PAGES = ("/", "/shared", "/status", "/promises", "/tools", "/hooks", "/hide")
+PAGES = ("/", "/strip", "/shared", "/status", "/promises", "/tools", "/hooks", "/hide")
+#: the Workshop: everything past Home, for a person who wants to look under
+#: the hood, in the order it is listed there
+WORKSHOP = {"/status": "How things stand", "/shared": "What you’ve shared",
+            "/tools": "What a model is offered",
+            "/hooks": "What runs around your assistant",
+            "/hide": "What your assistant’s shell never has",
+            "/promises": "What a model can never do"}  # fmt: skip
+LATELY = 5  # lines of what has left, on Home
 MOST = 8192  # bytes of a form; ours are a few hundred
 
 HEADERS = {
@@ -99,10 +109,10 @@ HEADERS = {
 CSS = """
 :root { color-scheme: light dark; --ink: #1c1b18; --soft: #6b675e;
   --paper: #f7f4ec; --card: #fffdf7; --line: #d9d3c3; --go: #2f5d3a;
-  --no: #8a2c22; }
+  --no: #8a2c22; --catkin: #b89a1e; }
 @media (prefers-color-scheme: dark) { :root { --ink: #ece8dc; --soft: #a39d8e;
   --paper: #191815; --card: #22201c; --line: #3a372f; --go: #8fc79c;
-  --no: #e39a8f; } }
+  --no: #e39a8f; --catkin: #d9bf4f; } }
 * { box-sizing: border-box; }
 /* the page is as wide as its window, so a page or a report to seal is read
    whole; only running prose is kept to a line a person reads easily */
@@ -158,6 +168,29 @@ th, td { padding: .25rem .6rem .25rem 0; vertical-align: top;
   border-bottom: 1px solid var(--line); }
 td:first-child { text-align: right; padding-right: 1rem;
   font-variant-numeric: tabular-nums; }
+/* Home: the catkin ring says whether anything needs you, before a word is
+   read: calm and thin when nothing does, full and catkin-coloured when
+   something waits (mockup 10's ring, without its script: the page has none) */
+.home { display: flex; align-items: center; gap: 1.25rem; margin: 0 0 1.5rem; }
+.ring { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; border: .3rem solid var(--line);
+  background: var(--card); line-height: 1.1; }
+.ring b { font-size: 1.6rem; }
+.ring span { font-size: .7rem; color: var(--soft); }
+.ring.calm { border-color: var(--go); }
+.ring.waits { border: .6rem solid var(--catkin); }
+.home h1 { font-size: 1.7rem; }
+.needs { border-left: .25rem solid var(--catkin); }
+ul.plain { list-style: none; padding: 0; margin: .5rem 0; }
+ul.plain li { padding: .45rem 0; border-bottom: 1px solid var(--line); }
+ul.plain li:last-child { border-bottom: 0; }
+ul.plain .acts { margin: .3rem 0 0; padding: 0; border: 0; }
+nav.sub { font-size: .9rem; margin: -1rem 0 1.25rem; color: var(--soft); }
+footer { margin-top: 2.5rem; }
+/* the strip: one line, for a small window left open (mockup 10's Strip) */
+body.strip { padding: .6rem 1rem; }
+.strip p { margin: 0; max-width: none; }
 """
 
 
@@ -279,7 +312,10 @@ def decide(box: Path, act: str, subject: str) -> dict:
     if act not in ACTS or not SUBJECT.fullmatch(subject):
         return {"state": "refused", "why": "that isn't something this page does"}
     if act in ("later", "back", "stop"):  # the runtime's, and no key
-        return runtime.call(box, act, subject, door="page")
+        got = runtime.call(box, act, subject, door="page")
+        if act == "stop" and subject in runtime.grant_seals(box):
+            got = {**got, "grant": True}  # said as a session stopped, not a page
+        return got
     at = runtime.helper_for(box)
     if at is not None:  # the key in an account of its own, behind your word
         return handed(box, at, act, subject)
@@ -334,7 +370,7 @@ def handed(box: Path, at: Path, act: str, subject: str) -> dict:
     if subject not in waits:
         return {"state": "refused", "why": "that isn't waiting on your seal"}
     w = waits[subject]
-    what = (f"{'Seal' if act == 'seal' else 'Decline'} this {shown_as(w)}"
+    what = (f"{'Allow' if act == 'seal' else 'Decline'} this {shown_as(w)}"
             f"{': ' + str(w['path']) if w.get('path') else ''}?\n\n"
             "Type your word to say it is you.")  # fmt: skip
     word = word_asked(what)
@@ -402,7 +438,7 @@ def note_of(got: dict) -> tuple[str, str]:
     if state == "sealed":
         said = got.get("said", "")
         where = said.split("; ", 1)[1] if "; " in said else ""
-        return f"Sealed, with your key. {where}".strip(), ""
+        return f"Allowed, and sealed with your key. {where}".strip(), ""
     if state == "declined":
         return "Declined, with your key. It won't be offered again.", ""
     if state == "later":
@@ -410,6 +446,9 @@ def note_of(got: dict) -> tuple[str, str]:
                 "under “Set aside” below."), ""  # fmt: skip
     if state == "waiting":
         return "Brought back.", ""
+    if state == "stopped" and got.get("grant"):
+        return ("Stopped. That session can't read your files any more. A new "
+                "session asks again, and you say yes or no then."), ""  # fmt: skip
     if state == "stopped":
         return ("Stopped. It won't be given to a model again. To share it again, "
                 "ask the question in other words, and seal that."), ""  # fmt: skip
@@ -686,7 +725,7 @@ def card(box: Path, token: str, w: dict) -> str:
         line = "A seal says these actions were yours. It lets no page leave."
         more = ("Sealing says these actions were yours. It lets no page leave: a "
                 "page leaves only on its own seal.")  # fmt: skip
-        sealing = "Seal: these were my actions"
+        sealing = "Allow: these were my actions"
     elif kind == "page":
         got = runtime.call(box, "preview", subject, door="page")
         pv = (got.get("previews") or [{}])[0]
@@ -702,7 +741,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 "addresses withheld. Sealing lets it be given to a model for "
                 "this question, whole, until it changes in your files or you "
                 "stop it.")  # fmt: skip
-        sealing = "Seal: share this page"
+        sealing = "Allow: share this page"
     elif kind == "sentence":
         body = (
             '<p class="kind">A model’s sentence</p>'
@@ -717,7 +756,7 @@ def card(box: Path, token: str, w: dict) -> str:
         line = "A seal keeps this sentence in your record."
         more = (f"{esc(w.get('claim', ''))}. Sealing keeps it in your record, at "
                 f"{esc(w.get('path', ''))}.")  # fmt: skip
-        sealing = "Seal: keep this sentence"
+        sealing = "Allow: keep this sentence"
     elif kind == "report":
         body = (
             '<p class="kind">A report to share</p>'
@@ -730,7 +769,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 "before a report stopped waiting on a seal of its own: sealing "
                 "it now gives it to no one. A session you let in is given a "
                 "report as it reads; decline this to clear it.")  # fmt: skip
-        sealing = "Seal: share this report"
+        sealing = "Allow: share this report"
     elif kind == "task":
         folder, said = runtime.task_parse(data)
         by = "a model proposed" if "/model-" in str(w.get("path", "")) else "you wrote"
@@ -747,7 +786,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 "task. It grants no tool, no file and no leave: the guard still "
                 "holds every tool call, and what is done is still closed over "
                 "for one seal.")  # fmt: skip
-        sealing = "Seal: yes, do this"
+        sealing = "Allow: do this"
     elif kind == "skill":
         body = (
             '<p class="kind">A skill to give a model</p>'
@@ -762,7 +801,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 "to do, and what they tell it to reach for. Sealing covers these "
                 "words alone. If the file changes afterwards, the skill is given "
                 "to no one until you name it again and seal what it then says.")  # fmt: skip
-        sealing = "Seal: give this skill"
+        sealing = "Allow: give this skill"
     elif kind == "share":
         body = (
             '<p class="kind">A package to send someone</p>'
@@ -777,7 +816,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 "into a file beside your record, and a row is written on your "
                 "record. Nothing is sent: the file is yours to pass on. Check the "
                 "name and the key are who you mean.")  # fmt: skip
-        sealing = "Seal: pack this"
+        sealing = "Allow: pack this"
     elif kind == "grant":
         folder = next(
             (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
@@ -795,7 +834,7 @@ def card(box: Path, token: str, w: dict) -> str:
                 "withheld. You are not asked again for each one. Everything it is "
                 "given is on your shared page, and you can stop it there at any "
                 "time. It ends by itself when the session does.")  # fmt: skip
-        sealing = "Seal: yes, for this session"
+        sealing = "Allow for this session"
     else:
         note = str(w.get("path", "")).startswith("captured/note-")
         kind_said = "A note to keep" if note else "A suggestion"
@@ -810,7 +849,7 @@ def card(box: Path, token: str, w: dict) -> str:
         more = f"Sealing writes it to {esc(w.get('path', ''))}." + (
             " A model may then be given this note, withheld as a page is."
             if note else "")  # fmt: skip
-        sealing = "Seal"
+        sealing = "Allow"
     exact = exactly(box, subject, prop, more)
     acts = (
         '<div class="acts">'
@@ -823,27 +862,71 @@ def card(box: Path, token: str, w: dict) -> str:
             f"{acts}</section>")  # fmt: skip
 
 
+def when(ts: str) -> str:
+    """A time kept as 2026-12-01T15:10:00Z, said as 2026-12-01 15:10."""
+    return str(ts).replace("T", " ").removesuffix("Z")[:16]
+
+
+def reading_now(box: Path) -> list[dict]:
+    """The sessions that can read the person's files now: each grant the
+    runtime lists as open (sealed, not stopped, not declined, its session
+    not ended)."""
+    got = runtime.call(box, "grants", door="page")
+    return [g for g in got.get("grants", []) if g.get("stands") == "open"]
+
+
+def left_lately(box: Path) -> list[str]:
+    """What has left, newest first: the runtime's own lines, as the shared
+    page shows them, the last few only."""
+    return list(reversed(runtime.call(box, "shared", door="page").get("lines", [])))
+
+
+def headline(now: list, refused: bool) -> str:
+    if refused:
+        return "Your record can’t be read right now."
+    if not now:
+        return "Nothing needs you."
+    return f"{len(now)} thing{'s' * (len(now) != 1)} need{'s' * (len(now) == 1)} you."
+
+
+def ring(now: list, refused: bool) -> str:
+    """The catkin ring: how many need you, calm when none do."""
+    look = "waits" if now else "" if refused else "calm"
+    return (f'<div class="ring {look}"><b>{"?" if refused else len(now)}</b>'
+            "<span>need you</span></div>")  # fmt: skip
+
+
 def page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
-    """The whole page: what waits, then what was set aside. No script."""
+    """Home: whether anything needs you, and each thing that does as a card
+    with its buttons; who can read your files now, with Stop; and what has
+    left lately. What a person comes to check, first; the rest is in the
+    Workshop. No script."""
     got = runtime.call(box, "waiting", door="page")
+    refused = got.get("state") == "refused"
     parts = []
     if note[0]:
         parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
-    if got.get("state") == "refused":
+    if refused:
         say = " ".join(x for x in (got.get("say"), got.get("next")) if x)
         parts.append(f'<section class="card note refused">{esc(say)}</section>')
     items = got.get("waiting", [])
     now = sorted((w for w in items if not w.get("later")),
                  key=lambda w: ORDER.index(shown_as(w)))  # fmt: skip
     aside = [w for w in items if w.get("later")]
-    if not now and got.get("state") != "refused":
-        parts.append(
-            f'<section class="card">Nothing {"else " * bool(aside)}waits on your '
-            "seal.</section>"
-        )
+    sub = ("Each thing below waits for your yes or no. Nothing happens until "
+           "you click." if now else "When an assistant asks for something, it "
+           "shows up here, and nothing happens until you say yes.")  # fmt: skip
+    if aside and not now:
+        sub = f"{len(aside)} set aside, still waiting, at the bottom of this page."
+    head = (f'<div class="home">{ring(now, refused)}<div><h1>'
+            f"{esc(headline(now, refused))}</h1>"
+            f'<p class="soft">{"" if refused else esc(sub)}</p></div></div>')  # fmt: skip
     if now:
         parts.append(f'<p class="count">{esc(counted(now))}</p>')
-    parts += [card(box, token, w) for w in now]
+    parts += [card(box, token, w).replace('class="card"', 'class="card needs"', 1)
+              for w in now]  # fmt: skip
+    parts.append(reading_card(box, token))
+    parts.append(lately_card(box))
     if aside:
         rows = "".join(
             f'<div class="acts"><span>{esc(w.get("claim") or kind_of(w))}</span>'
@@ -855,21 +938,99 @@ def page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
             f'<section class="card"><details><summary>Set aside: {len(aside)}, '
             f"still waiting</summary>{rows}</details></section>"
         )
-    return shell(box, token, "/", parts)
+    return shell(box, token, "/", parts, head)
 
 
-def shell(box: Path, token: str, at: str, parts: list[str]) -> str:
-    """Any page, whole: its name, the way to the others, and a way to stop."""
-    titles = {"/": "Waiting on your seal", "/shared": "What you’ve shared",
-              "/status": "How things stand",
-              "/promises": "What a model can never do",
-              "/tools": "What a model is offered",
-              "/hooks": "What runs around your assistant",
-              "/hide": "What your assistant’s shell never has"}  # fmt: skip
-    nav = " · ".join(
-        f"<strong>{esc(t)}</strong>" if href == at else f'<a href="{href}">{esc(t)}</a>'
-        for href, t in titles.items()
+def reading_card(box: Path, token: str) -> str:
+    """Who can read the person's files now: each session they let in, by
+    its project folder, with Stop. Said plainly when there is none."""
+    now = reading_now(box)
+    if not now:
+        return (
+            '<section class="card"><p class="kind">Who can read your files now</p>'
+            "<p>No assistant can read your files right now. One that asks shows "
+            "up at the top of this page.</p></section>"
+        )
+    rows = "".join(
+        f"<li><b>{esc(Path(g['for']).name or g['for'])}</b> "
+        f'<span class="soft">{esc(g["for"])}</span><br>'
+        f"An assistant session working in this folder, since {esc(when(g['since']))}. "
+        "It is given what your files hold on what it asks, with names and "
+        "numbers withheld, until the session ends."
+        + '<div class="acts">'
+        + button(token, "stop", g["seal"], "Stop")
+        + "</div></li>"
+        for g in now
     )
+    n = len(now)
+    return (
+        '<section class="card"><p class="kind">Who can read your files now</p>'
+        f'<h2>{n} session{"s" * (n != 1)}</h2><ul class="plain">{rows}</ul></section>'
+    )
+
+
+def lately_card(box: Path) -> str:
+    """What has left lately, newest first, and the way to all of it."""
+    lines = left_lately(box)
+    if not lines:
+        return (
+            '<section class="card"><p class="kind">What has left lately</p>'
+            "<p>Nothing has left your files yet.</p></section>"
+        )
+    rows = "".join(f"<li>{esc(ln)}</li>" for ln in lines[:LATELY])
+    return (
+        '<section class="card"><p class="kind">What has left lately</p>'
+        f'<ul class="plain">{rows}</ul><p><a href="/shared">Everything that has '
+        f"left ({len(lines)})</a></p></section>"
+    )
+
+
+def strip(box: Path) -> str:
+    """The strip: one line, for a small window left open. It looks again
+    each minute by itself (a refresh, not a script), and has no buttons:
+    a click on it opens Home."""
+    got = runtime.call(box, "waiting", door="page")
+    refused = got.get("state") == "refused"
+    now = [w for w in got.get("waiting", []) if not w.get("later")]
+    said = [headline(now, refused).rstrip(".")]
+    if not refused:
+        n = len(reading_now(box))
+        said.append(f"{n} session{'s' * (n != 1)} can read your files" if n
+                    else "no assistant can read your files")  # fmt: skip
+        lines = left_lately(box)
+        if lines:
+            said.append("last left " + lines[0][:16])
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<meta http-equiv="refresh" content="60">'
+        f"<title>{esc(said[0])}</title>"
+        '<link rel="stylesheet" href="/style.css">'
+        '</head><body class="strip"><p class="strip">'
+        + esc(" · ".join(said))
+        + ' · <a href="/" target="_blank">Open Home</a></p></body></html>'
+    )
+
+
+def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> str:
+    """Any page, whole: Home, the Workshop and the strip to go to, and a way
+    to stop; on a Workshop page, its pages too. Then the page's name (or
+    Home's own head), what it holds, and whose record it is."""
+    titles = {"/": "Home", **WORKSHOP}
+    top = [("/", "Home"), ("/status", "Workshop"), ("/strip", "Strip")]
+    here = "/status" if at in WORKSHOP else at
+    nav = " · ".join(
+        f"<strong>{esc(t)}</strong>"
+        if href == here
+        else f'<a href="{href}">{esc(t)}</a>'
+        for href, t in top
+    )
+    sub = ""
+    if at in WORKSHOP:
+        sub = '<nav class="sub">' + " · ".join(
+            f"<strong>{esc(t)}</strong>" if href == at else f'<a href="{href}">{esc(t)}</a>'
+            for href, t in WORKSHOP.items()
+        ) + "</nav>"  # fmt: skip
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -877,10 +1038,11 @@ def shell(box: Path, token: str, at: str, parts: list[str]) -> str:
         '<link rel="stylesheet" href="/style.css">'
         f'</head><body><nav class="acts top"><span>{nav}</span>'
         + button(token, "quit", "", "Close this page")
-        + f"</nav><h1>{esc(titles[at])}</h1>"
-        f'<p class="soft">Your record: {esc(box)}. This page is on this machine '
-        "only. A seal or a decline is proved with your key, which this page "
-        "never reads, shows or sends.</p>" + "".join(parts) + "</body></html>"
+        + f"</nav>{sub}{head or f'<h1>{esc(titles[at])}</h1>'}"
+        + "".join(parts)
+        + f'<footer class="soft">Your record: {esc(box)}. This page is on this '
+        "machine only. A seal or a decline is proved with your key, which this "
+        "page never reads, shows or sends.</footer></body></html>"
     )
 
 
@@ -1163,6 +1325,8 @@ def handler(box: Path, secret: str):
             if url.path not in PAGES:
                 return self.say(404, "404\n", "text/plain")
             self.server.last = time.monotonic()
+            if url.path == "/strip":  # one line; a note waits for the next page
+                return self.say(200, strip(box))
             note, Page.note = Page.note, ("", "")
             show = {"/": page, "/shared": shared_page, "/status": status_page,
                     "/promises": promises_page, "/tools": tools_page,

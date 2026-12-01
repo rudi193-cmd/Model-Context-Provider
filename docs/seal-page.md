@@ -6,8 +6,36 @@ The page where you read what waits and seal or decline it. Part of the [README](
 
     python seal_page.py --box BOX
 
-It prints a link and opens it in your browser. The page shows what waits on
-your seal, each as what it is:
+It prints a link and opens it in your browser, on **Home**: what a person
+comes to check, first.
+
+- **Whether anything needs you**, before a word is read: a ring at the top,
+  calm and green when nothing does ("Nothing needs you."), full and
+  catkin-coloured with the count when something waits ("1 thing needs
+  you."). Under it, each thing that waits, as a card with its buttons.
+- **Who can read your files now**: each assistant session you let in, by
+  its project folder and since when, with **Stop**. Stop is the runtime's
+  `stop` on that session's grant: it can't read your files any more, a
+  new session asks again, and no key is needed. A grant you declined is
+  never listed here.
+- **What has left lately**: the last five lines of what has left, newest
+  first, and a link to all of it on **What you've shared**.
+
+Everything past that is in the **Workshop**, the second link at the top:
+how things stand, what you've shared, the tools, the hooks, the hide list
+and the promises, each a page of its own below. The third link, **Strip**,
+is one line ("Nothing needs you · no assistant can read your files · last
+left 2026-12-01 15:10") for a small window left open. It looks again each
+minute by itself, with a refresh rather than a script, and has no buttons;
+a click on it opens Home.
+
+Home is the first step of the design that took mockup 11 (Willow's
+workspace drafts, 2026-11-15) toward a person who isn't a developer: its
+catkin ring, its strip, and the Workshop for the rest. Its orbit of
+projects and its ask box are not built yet. The page still runs no script,
+so mockup 10's dragging and folding are not in it.
+
+Each thing that waits is shown as what it is:
 
 - **a session**: which rows of your record, and what was done in them;
 - **a page to share**: the page as it would leave, withheld, by file and
@@ -20,14 +48,14 @@ your seal, each as what it is:
   you keep it. A sentence from before this was kept says its checks aren't
   on record, not that it passed;
 - **a task to do**: its words, who proposed it and for which project, with
-  **Seal: yes, do this**, which grants it nothing else.
+  **Allow: do this**, which grants it nothing else.
 
 Under each, "Exactly what you'd be sealing" unfolds the bytes your key
 signs, and three buttons:
 
 | Button | What it does |
 |---|---|
-| **Seal** | the kernel's own `seal`, proved with your key |
+| **Allow** | your yes: the kernel's own `seal`, proved with your key. Each says what it allows ("Allow: share this page", "Allow for this session") |
 | **Decline** | the kernel's own `decline`, proved with your key, and final; it asks for a tick first |
 | **Not now** | nothing on your record and no key: it still waits, and you aren't told about it again until you bring it back |
 

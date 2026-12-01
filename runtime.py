@@ -3768,12 +3768,14 @@ def grant_end(box: Path, session) -> int:
 
 
 def grants_listed(box: Path) -> dict:
-    """For the person: each grant, and where it stands."""
-    owed, off = waiting_seals(box), stopped(box)
+    """For the person: each grant, and where it stands. A declined one is
+    said so, from the record's own rows, never as open."""
+    owed, off, done = waiting_seals(box), stopped(box), seals_settled(box)
     out = []
     for gid, e in sorted(grants_known(box).items(), key=lambda kv: kv[1].get("ts", "")):
         stands = ("ended" if e.get("ended") else "stopped" if e["seal"] in off
-                  else "waiting on your seal" if e["seal"] in owed else "open")  # fmt: skip
+                  else "waiting on your seal" if e["seal"] in owed
+                  else "declined" if done.get(e["seal"]) == "decline" else "open")  # fmt: skip
         out.append({"grant": gid, "for": e.get("for", ""), "seal": e["seal"],
                     "since": e.get("ts", ""), "stands": stands})  # fmt: skip
     return {"state": "listed" if out else "empty", "grants": out}

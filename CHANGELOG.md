@@ -4,6 +4,17 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The seal page opens on Home.** First, whether anything needs you: a
+  ring that is calm when nothing does and full when something waits, then
+  each thing that waits with its buttons. Then who can read your files
+  now, each session you let in by its folder, with Stop; and the last few
+  things that left, newest first. The other six pages moved under a
+  Workshop link, and a Strip link gives one line for a small window. A
+  grant you declined is now said to be declined, never open, here and on
+  How things stand. The first step of taking Willow's workspace mockups to
+  an everyday person; still no script on the page. The buttons say
+  Allow ("Allow: share this page", "Allow for this session"), here and in
+  the desktop dialog; what they do is the same seal, with your key.
 - **The open list says only what is open.** `docs/OPEN.md` had grown to
   1,800 lines of what was asked, built and left, in the order it happened.
   It is now a page of what is left (owed, for the owner at the keys, theirs
