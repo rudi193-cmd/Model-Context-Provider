@@ -118,6 +118,37 @@ def account_holding_key(box: Path) -> str:
         return ""
 
 
+#: where a keyholder's helper listens, in a folder of its account's name that
+#: the system makes for it and only an administrator could
+SOCKETS = Path("/run")
+
+
+def helper_at(box: Path) -> Path | None:
+    """Where the helper of the account that holds this box's key would
+    listen (seal_helper.py), from who owns the folder the key is in."""
+    keys = key_files(box)
+    try:
+        import pwd
+
+        name = pwd.getpwuid(keys[0].parent.stat().st_uid).pw_name
+    except (ImportError, IndexError, OSError, KeyError):
+        return None
+    return SOCKETS / name / "seal.sock"
+
+
+def helper_for(box: Path) -> Path | None:
+    """The socket to hand a seal to, when this account can't read the key
+    and a keyholder's helper is listening; else None, and a seal is tried
+    here as ever."""
+    if not account_holding_key(box):
+        return None
+    at = helper_at(box)
+    try:
+        return at if at is not None and stat.S_ISSOCK(at.stat().st_mode) else None
+    except OSError:
+        return None
+
+
 def key_files(box: Path) -> list[Path]:
     """Where the box's secrets lie, by its own settings, never opened: its
     key, and between the kernel's `pair` and `rekey` the secret from before
@@ -128,6 +159,41 @@ def key_files(box: Path) -> list[Path]:
         return []
     named = [cfg.get(k) for k in ("key", "old_key")] if isinstance(cfg, dict) else []
     return [Path(n).expanduser().resolve() for n in named if isinstance(n, str) and n]
+
+
+#: where the public half of a box's key is written down a second time, by an
+#: administrator and no one else: the folder a record is in is the person's,
+#: so an assistant running as them could put a key of its own in kernel.json;
+#: it can't write here. set_up.py --anchor writes it, by the box's whole path.
+ANCHORS = Path("/etc/model-context-provider")
+
+
+def anchor_file(box: Path) -> Path:
+    """The file that would hold this box's public half, by its whole path."""
+    name = hashlib.sha256(str(box.resolve()).encode()).hexdigest()[:32]
+    return ANCHORS / f"{name}.json"
+
+
+def anchor_wrong(box: Path) -> str:
+    """ "" where no public half is written down for this box, or the box names
+    the same one; else what is wrong, in a few words. One written down that
+    can't be read is wrong too: nothing is taken on trust past it."""
+    f = anchor_file(box)
+    if not f.exists():
+        return ""
+    try:
+        held = json.loads(f.read_text())["pub"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"{f} can't be read as a key written down"
+    try:
+        named = json.loads((box / "kernel.json").read_text()).get("pub")
+    except (OSError, ValueError, AttributeError):
+        named = None
+    if named == held:
+        return ""
+    return (f"{box / 'kernel.json'} names "
+            f"{'no key pair' if not named else 'the public half ' + str(named)[:16] + '…'}"
+            f"; {f} holds {str(held)[:16]}…")  # fmt: skip
 
 
 def sent(box: Path, door: str, verb: str, got: dict) -> dict:
@@ -1040,6 +1106,8 @@ PLAIN = {
                      "The reason it gave names the action or the argument that was missing: call it again with that."),
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
+    "key_changed": ("Your record names a different key from the one written down for it on this machine, so nothing was done.",
+                    "Tell the person: someone or something has changed their record's settings. Run: python set_up.py --box {box} (it says what each names)."),
     "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",
                      "See the list with: provider hide. Add a file or a folder with: provider hide add=PATH, and take one off with: provider hide remove=PATH."),
     "tools_refused": ("That isn't a group of tools, so nothing was changed.",
@@ -2187,6 +2255,7 @@ PERSONS_DOORS = {
     HERE / "doors" / "pipe.py": "the pipe door",
     HERE / "seal_page.py": "the seal page",
     HERE / "seal_prompt.py": "the seal prompt",
+    HERE / "seal_helper.py": "the seal helper",
 }
 #: the command set_up.py saves for the person's door (`--write command`)
 PERSONS_COMMAND = "provider"
@@ -6199,6 +6268,10 @@ def decided(
     if off:  # never run on a Willow this wasn't built on
         got = {"state": "refused", "code": "willow_unpinned",
                "why": f"{WILLOW}: " + "; ".join(off[:5])}  # fmt: skip
+        return plain(got, box, faces, verbs)
+    wrong = anchor_wrong(box)
+    if wrong:  # never answer from a record held to a key that isn't the person's
+        got = {"state": "refused", "code": "key_changed", "why": wrong}
         return plain(got, box, faces, verbs)
     if verb not in verbs:
         got = {"state": "refused", "code": "no_verb",

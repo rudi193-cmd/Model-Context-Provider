@@ -30,7 +30,7 @@ def test_a_door_imports_only_the_runtime(door):
 
 
 def test_what_carries_out_a_seal_is_no_door_and_the_runtime_imports_neither():
-    for name in ("seal_page.py", "seal_prompt.py"):
+    for name in ("seal_page.py", "seal_prompt.py", "seal_helper.py"):
         assert (ROOT / name).is_file() and not (ROOT / "doors" / name).exists()
     tree = ast.parse((ROOT / "runtime.py").read_text())
     names = set()
@@ -39,7 +39,7 @@ def test_what_carries_out_a_seal_is_no_door_and_the_runtime_imports_neither():
             names |= {a.name for a in node.names}
         elif isinstance(node, ast.ImportFrom):
             names.add(node.module or "")
-    assert not names & {"seal_page", "seal_prompt"}
+    assert not names & {"seal_page", "seal_prompt", "seal_helper"}
     # the runtime runs the kernel's seal and decline nowhere
     text = (ROOT / "runtime.py").read_text()
     assert '"kernel.py", "seal"' not in text and '"kernel.py", "decline"' not in text

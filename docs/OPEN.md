@@ -1421,25 +1421,105 @@ test`.
    - *Setup says who can change the record's settings* once there is a key
      pair, and the seal page started from the person's own account says
      which account holds the key instead of the kernel's `PermissionError`.
-   - **Found, and not closed: `kernel.json` being the keyholder's file does
-     not make it the keyholder's to write.** The folder is the person's (the
+   - ~~**Found, and not closed: `kernel.json` being the keyholder's file does
+     not make it the keyholder's to write.**~~ The folder is the person's (the
      ruling: shared by a group), and a file in a folder you can write is
-     yours to replace by a rename; the folder itself can be replaced the
-     same way from its parent. Setup says so ("this account" until neither
-     the file nor its folder can be written), and so do the printed lines.
-     Ways to close it, the owner's to choose: the public half kept a second
-     time where only an administrator writes (say
-     `/etc/model-context-provider/`, by the box's path) and every door
-     refusing a box whose `pub` differs, which leaves the folder as ruled;
-     or the folder the keyholder's with the sticky bit, in a parent the
-     person can't write, which means a box somewhere other than their home,
-     and a box can't be moved. Claude's lean: the first.
-   - *What stops sealing after it, on purpose:* the seal page from the
-     person's account, its desktop launcher, and `seal_prompt.py`
-     (`ask-here`). A launcher that starts the page as the keyholder would
-     need a terminal for sudo's password; not built.
-   - *Not built:* macOS and Windows lines; going back (a keyholder's box
-     returned to one account).
+     yours to replace by a rename. **Closed the first way, 2026-11-29, on the
+     owner's word ("go ahead"; the easiest for an everyday user, since the
+     record stays where it is):** the public half is written down a second
+     time under `/etc/model-context-provider/`, by the box's whole path
+     (`set_up.py --box BOX --anchor`, an administrator's line, now step 3 of
+     the keyholder's), and `runtime.decided` refuses every verb on every door
+     (`key_changed`) while `kernel.json` names another or none. The seal
+     page asks the runtime what waits before any seal, so it refuses too.
+     Setup has a row for it. A box with nothing written down is as it was.
+   - *All of it in one go:* `sudo python set_up.py --box BOX --keyholder NAME
+     --do-it` runs the same steps the lines print, from one list
+     (`keyholder_steps`), each as the account its line names, and stops at
+     the first that fails. It refuses unless it is the administrator, and
+     refuses a name an account already has. Tested with the commands
+     stood in for; **not run as an administrator anywhere yet.**
+   - *Going back:* `set_up.py --box BOX --keyholder-back` prints the lines
+     (with sudo and `--do-it`, runs them): the keyholder's folder and the
+     key in it become the person's where they lie, so `kernel.json` is never
+     rewritten here and no key is opened or copied; the settings file theirs
+     again; the written-down half removed; the account removed. Only a
+     folder this code made (`/var/lib/NAME`, NAME's) is undone.
+   - **What the written-down half doesn't hold, found while building it:**
+     it is by path, so an assistant running as the person could point its
+     own doors at another record with a key of its own (what names the
+     record to each client is the person's file); and the check is this
+     code, which is the person's to change too (setup's "who can change
+     this code" row). Both are the same step further: the code and the
+     clients' settings out of the person's account, which `--write managed`
+     begins for Claude Code. Not built.
+   - ~~*What stops sealing after it:* the seal page from the person's
+     account, its desktop launcher, and `seal_prompt.py` (`ask-here`).~~
+     **The keyholder's helper, built 2026-11-29 on the owner's word (way C,
+     with pinentry as the box the word is typed into, as willow-mcp asks
+     presence): `seal_helper.py`.** It runs as the keyholder from the
+     machine's start (systemd, `NAME-seal.service`), listens on
+     `/run/NAME/seal.sock` (the record's group, and the system's word on
+     who asks: the record's owner alone), and carries out the kernel's seal
+     or decline only on **the person's word**, asked by the seal page in
+     the desktop's own pinentry at every seal and decline. The word is kept
+     as a PBKDF2 sum in the keyholder's folder, set at a terminal by the
+     administrator's run (`--set-word`). A wrong word seals nothing, and the
+     wait before another is heard doubles, to five minutes. The page, its
+     launcher and the dialog seal again from the person's own account.
+     - *The helper runs from a copy only an administrator writes*
+       (`/usr/local/lib/model-context-provider/`: this code, and the pinned
+       Willow's files, checked against the pin; `set_up.py --helper NAME`),
+       by the system's Python, never the person's: code the person's
+       account can change, run as the keyholder, would hand the key over.
+       The page sends its pin's commit and the helper refuses another, so
+       a copy left behind says so instead of sealing with an older kernel.
+     - **First run as two real accounts, 2026-11-30, on a throwaway record:
+       it stopped at `pair`.** The keyholder couldn't start the person's own
+       Python: one folder on the way shut the person's group out (an access
+       list, `group::---`), and a member of a shut-out group is stopped even
+       where everyone else is let by. So joining the person's group can make
+       a path worse. Changed: the copy only an administrator writes is made
+       before any key (now step 3), and `pair`, `rekey`, the helper and the
+       page-as-keyholder all run from it by the system's Python, so nothing
+       the keyholder runs lies behind a folder of the person's or is theirs
+       to change; the keyholder tries the record before anything about
+       sealing changes; a command that can't be started is a plain refusal;
+       and `--do-it` goes on from an account it began and left before any
+       key. **Second run, the same day: it stopped at the keyholder's try
+       of the record,** which was mine to get wrong: it asked the `test`
+       command, and this machine's (the Rust coreutils) leaves out the
+       groups an account joined (seen: a file readable only through a
+       second group, `test -r` no, the system yes). The try is now the
+       system's own answer, by Python. **Third run: all of it ran.** The
+       helper is active under systemd, its socket `keeper:` the person's
+       group, 660; setup says the key is another account's (after one
+       more fix: a key in a folder that can't be looked into was "can't
+       be told") and the record held to its written-down half. **Then seen by
+       the owner, the same day ("it all worked as said"): a seal on the
+       page with the word typed in the real dialog (Wayland,
+       pinentry-gnome3), a wrong word refused, and the way back,** after
+       which the account, the service and the written-down half are gone
+       and the key's folder is the person's. Left behind by the way back,
+       on purpose: the administrator's copy of the code, and the key's
+       folder where the record names it.
+     - *Seen:* a seal through the helper, run from its installed copy, in
+       the tests, one account standing in for both and the dialog stood in
+       for. **Not seen: any of it as two real accounts; the real pinentry
+       dialog; the service under systemd.** All need the owner at the keys.
+     - *What it doesn't hold:* it knows the word, not the person. A program
+       running as them that drew a dialog like the real one, or changed the
+       page's code (theirs to change), could catch the word once, and then
+       seal. An assistant can also make the person wait: wrong words by the
+       socket hold the helper shut up to five minutes at a time. On X11 any
+       program can read another's dialog; on Wayland not.
+     - *Could do:* the `ask-here` dialog asks twice where there is a helper
+       (yes or no, then the word); one dialog would do. The word once for a
+       page's few minutes rather than at each seal, if each seal grates
+       (the owner chose each seal first). `--set-word` again changes the
+       word; setup has no line for it yet.
+   - *Not built:* macOS and Windows lines; more than one record for one
+     keyholder (the key is `/var/lib/NAME/key`).
 4. ~~*A page for `hide.txt`* on the seal page, and its word in `provider
    hooks`.~~ **Done 2026-11-29:** `hide` on the person's door (the list,
    `add`, `remove`; `runtime.hide_set`), the seal page's "What your

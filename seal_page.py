@@ -65,6 +65,8 @@ import platform
 import re
 import secrets
 import shlex
+import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -278,6 +280,103 @@ def decide(box: Path, act: str, subject: str) -> dict:
         return {"state": "refused", "why": "that isn't something this page does"}
     if act in ("later", "back", "stop"):  # the runtime's, and no key
         return runtime.call(box, act, subject, door="page")
+    at = runtime.helper_for(box)
+    if at is not None:  # the key in an account of its own, behind your word
+        return handed(box, at, act, subject)
+    return carried(box, act, subject)
+
+
+#: the programs that ask for a passphrase on a desktop, as seal_prompt.py's
+PINENTRIES = ("pinentry", "pinentry-gnome3", "pinentry-qt", "pinentry-gtk-2",
+              "pinentry-x11", "pinentry-mac")  # fmt: skip
+WORD_WAIT = 300  # seconds a dialog nobody answers is left up
+
+
+def word_asked(what: str) -> str | None:
+    """Your word, asked in the system's own passphrase dialog, which no
+    page and no session draws: the word typed, or None for Not now, a
+    dialog nobody answered, or no dialog to ask with. Never kept, never
+    written anywhere."""
+    program = next(filter(shutil.which, PINENTRIES), None)
+    if program is None:
+        return None
+
+    def esc(text: str) -> str:
+        return text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+
+    said = "\n".join([
+        "SETTITLE Your record", f"SETDESC {esc(what)}", "SETPROMPT Your word:",
+        "SETOK Yes", "SETCANCEL Not now", f"SETTIMEOUT {WORD_WAIT}", "GETPIN",
+        "BYE", "",
+    ])  # fmt: skip
+    try:
+        run = subprocess.run([program], input=said, capture_output=True, text=True,
+                             timeout=WORD_WAIT + 30, check=False)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    # a greeting, six settings, then the answer: a line of data, or an error
+    got = [ln.rstrip("\r") for ln in run.stdout.splitlines()]
+    if len(got) < 8 or any(not ln.startswith("OK") for ln in got[:7]):
+        return None
+    if not got[7].startswith("D "):
+        return None
+    return urllib.parse.unquote(got[7][2:])
+
+
+def handed(box: Path, at: Path, act: str, subject: str) -> dict:
+    """A seal or a decline handed to the keyholder's helper with your word,
+    asked for here and now. This account can't read the key, so nothing
+    here could carry it out; the helper does, exactly as `carried` would."""
+    got = runtime.call(box, "waiting", door="page")
+    if got.get("state") == "refused":
+        return got
+    waits = {w["seal"]: w for w in got.get("waiting", [])}
+    if subject not in waits:
+        return {"state": "refused", "why": "that isn't waiting on your seal"}
+    w = waits[subject]
+    what = (f"{'Seal' if act == 'seal' else 'Decline'} this {shown_as(w)}"
+            f"{': ' + str(w['path']) if w.get('path') else ''}?\n\n"
+            "Type your word to say it is you.")  # fmt: skip
+    word = word_asked(what)
+    if word is None:
+        return {"state": "refused",
+                "why": "your word wasn't given, so nothing was done; it still waits"}  # fmt: skip
+    try:
+        pin = runtime.willow_pin.load(runtime.PIN)["commit"]
+    except (OSError, ValueError, KeyError):
+        pin = ""
+    asked = {"act": act, "seal": subject, "word": word, "pin": pin}
+    del word
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(120)
+            s.connect(str(at))
+            s.sendall((json.dumps(asked) + "\n").encode("utf-8"))
+            data = b""
+            while b"\n" not in data and len(data) < 65536:
+                more = s.recv(65536)
+                if not more:
+                    break
+                data += more
+        back = json.loads(data.decode("utf-8"))
+    except (OSError, ValueError):
+        back = None
+    finally:
+        asked.clear()
+    if not isinstance(back, dict) or back.get("state") not in (
+        "sealed", "declined", "refused",
+    ):  # fmt: skip
+        return {"state": "refused",
+                "why": "the helper that seals with your key didn't answer; an "
+                       "administrator can look at it (systemctl status)"}  # fmt: skip
+    return back
+
+
+def carried(box: Path, act: str, subject: str) -> dict:
+    """The kernel's own seal or decline, on one thing that waits, by the
+    account that can read the key: the person's own, or a keyholder's."""
+    if act not in ("seal", "decline") or not SUBJECT.fullmatch(subject):
+        return {"state": "refused", "why": "that isn't something this page does"}
     got = runtime.call(box, "waiting", door="page")
     if got.get("state") == "refused":  # Willow off its pin, or a broken record
         return got
@@ -288,8 +387,10 @@ def decide(box: Path, act: str, subject: str) -> dict:
         why = (run.stderr or run.stdout).strip().removeprefix("refused: ")
         if held := runtime.account_holding_key(box):  # the key in an account of its own
             why = (f"your key is kept in the account {held}, which this page isn't "
-                   f"running as. It seals when it is started as {held}; python "
-                   "set_up.py --box BOX --keyholder NAME prints that line")  # fmt: skip
+                   f"running as, and no helper of {held}'s is listening to seal on "
+                   f"your word (an administrator can look: systemctl status "
+                   f"{held}-seal.service). Or it seals when it is started as {held}; "
+                   "python set_up.py --box BOX --keyholder NAME prints that line")  # fmt: skip
         return {"state": "refused", "why": why or "the kernel refused"}
     return {"state": "sealed" if act == "seal" else "declined",
             "seal": subject, "said": run.stdout.strip()}  # fmt: skip

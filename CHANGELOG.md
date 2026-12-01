@@ -4,6 +4,26 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **With your key in an account of its own, you seal as you did, on your
+  word.** `seal_helper.py` runs as the account that holds your key and
+  seals or declines only when it hears your word, which your seal page asks
+  for in your desktop's own passphrase dialog at each seal. So the page,
+  its launcher and the desktop dialog work from your own account again,
+  and an assistant running as you, which can reach the helper, has no word
+  to give it. The helper runs from a copy of this code that only an
+  administrator writes. Setup's steps install it and ask you to choose the
+  word. It knows your word, not you: a program that showed you a false
+  dialog could catch it. Not yet run as two real accounts.
+- **Your key in an account of its own, in one go, with a way back; and
+  your record held to its key.** `sudo python set_up.py --box BOX
+  --keyholder NAME --do-it` runs the steps `--keyholder NAME` prints, with
+  your password once. The public half of your key is now also written down
+  under `/etc/model-context-provider/`, where only an administrator
+  writes, and every door refuses your record while its settings name
+  another key: an assistant running as you can no longer swap in a key of
+  its own there. Setup says whether the two agree. `--keyholder-back`
+  prints the lines that undo it all (with sudo and `--do-it`, runs them).
+  Linux only, and not yet run as an administrator on a real machine.
 - **Your key in an account of its own: the lines, and a box two accounts
   can share.** `python set_up.py --box BOX --keyholder NAME` prints what to
   run, in order, on Linux, and runs none of it: an account with no sign-in,
@@ -12,9 +32,7 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   After it an assistant running as you can't read the key whatever it
   runs, and questions go on as they did. A record whose folder keeps its
   group (setgid) is written for that group by every door. Setup says who
-  can change your record's settings, and says plainly what this doesn't
-  hold yet: the folder is still yours, so its settings file can be
-  replaced. Not yet run on a real machine.
+  can change your record's settings. Not yet run on a real machine.
 - **A page for what your assistant's shell never has.** `hide.txt` was a
   file to edit by hand. Now `provider hide` lists it, `provider hide
   add=PATH` and `remove=PATH` change it, and the seal page has a page for

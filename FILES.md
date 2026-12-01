@@ -19,6 +19,7 @@ model-context-provider/
 ├── runtime.py                              the one local runtime: every door calls it, and nothing else decides
 ├── seal_page.py                            the seal page: the person's click carries out the kernel's seal, on this machine only
 ├── seal_prompt.py                          one question in a desktop dialog: the person's yes to a session
+├── seal_helper.py                          the keyholder's helper: it seals when it hears the person's word
 ├── set_up.py                               checks Willow, the record and the words, and prints what to paste into a client
 ├── hosts.py                                the assistants that take an MCP server, and where each keeps its settings
 ├── check.py                                the check a change is held to: the pin, lint, format and the tests
@@ -105,6 +106,7 @@ model-context-provider/
 │   ├── test_report.py                      a report of the person's files at a model's door
 │   ├── test_rows.py                        a row is written only when something happened
 │   ├── test_scopes.py                      every question asked to be shared, and a stop
+│   ├── test_seal_helper.py                 the keyholder's helper, and the word it seals on
 │   ├── test_seal_page.py                   the seal page, and that only the person's browser can click it
 │   ├── test_seal_prompt.py                 the desktop dialog for a session's yes
 │   ├── test_sent.py                        what left, written down as it leaves

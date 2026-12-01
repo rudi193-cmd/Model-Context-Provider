@@ -257,6 +257,11 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         return runtime.call(box, "event", call, door="guard")
     if code in BRING:
         return BRING[code](box, tmp_path_factory)
+    if code == "key_changed":
+        monkeypatch.setattr(runtime, "ANCHORS", usb / "anchors")
+        (usb / "anchors").mkdir()
+        runtime.anchor_file(box).write_text('{"pub": "00"}')
+        return runtime.call(box, "read", FROST, door="pipe")
     if code == "willow_unpinned":
         monkeypatch.setattr(runtime, "PIN", usb / "no-pin.json")
         return runtime.call(box, "read", FROST, door="pipe")
