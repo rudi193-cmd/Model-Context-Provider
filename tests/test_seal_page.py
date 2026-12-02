@@ -871,6 +871,8 @@ def test_a_project_is_a_room_to_work_in(box, browser):
     text = html.unescape(text)
     assert "<h1>garden</h1>" in text and "A session can read your files here" in text
     assert "Nothing to do here yet." in text and 'name="act" value="task_add"' in text
+    # where it stands, in a line: the small card in the room says this
+    assert '<p class="says">An assistant can read here; nothing to do yet.</p>' in text
     got, _ = add_task(browser, "/work/garden", "Sort the seed list by month")
     assert (
         got.status == 303 and got.getheader("Location") == "/project?f=%2Fwork%2Fgarden"
@@ -878,6 +880,7 @@ def test_a_project_is_a_room_to_work_in(box, browser):
     text = html.unescape(browser.ask("GET", "/project?f=%2Fwork%2Fgarden")[1])
     assert "Added. It waits for your Allow above" in text
     assert "Sort the seed list by month" in text and "Allow: do this" in text
+    assert '<p class="says">1 waiting on your Allow; an assistant can read here' in text
     (t,) = runtime.call(box, "tasks", door="pipe")["tasks"]
     assert t["for"] == "/work/garden" and t["stands"] == "waiting on your seal"
     assert "seal" not in kinds(box)[-1:]  # waiting: nothing sealed for the person

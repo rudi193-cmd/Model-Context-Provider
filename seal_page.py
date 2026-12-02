@@ -258,7 +258,14 @@ body.roomy.size-room nav.top, body.roomy.size-strip nav.top { position: fixed;
 #core.calm .count { display: none; }
 #core .sub { font-size: .75rem; color: var(--soft); }
 #room form.ask { position: absolute; z-index: 40; max-width: none; margin: 0; }
-.sat { position: absolute; z-index: 3; transition: left .52s, top .52s; }
+.sat { position: absolute; z-index: 3; transition: left .52s, top .52s; touch-action: none; }
+.sat.drag { transition: none; z-index: 60; cursor: grabbing;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .4); }
+#core.near { outline: 2px dashed var(--go); outline-offset: 10px; }
+#room .air.k-project { border-left: 3px solid var(--go); }
+#room .air.k-project .part { margin-top: .8rem; padding-top: .6rem;
+  border-top: 1px solid var(--line); }
+#room .air.k-project .part .kind { margin: 0 0 .3rem; }
 #room .card.air { position: absolute; z-index: 10; width: 300px; margin: 0;
   padding: .55rem .8rem .7rem; font-size: .9rem; cursor: grab;
   touch-action: none; max-height: 72vh; overflow: auto;
@@ -405,6 +412,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
 
   // ── which card is which, so a card keeps its place when the page looks again
   function slotOf(card) {
+    if (card.classList.contains("project")) return "project:" + card.dataset.folder;
     if (card.classList.contains("needs")) {
       var s = $('input[name="subject"]', card);
       return "seal:" + (s ? s.value : "");
@@ -419,6 +427,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
   }
   function looksOf(slot) {
     return slot.indexOf("seal:") === 0 ? "k-waits" : slot.indexOf("ask:") === 0 ? "k-answer"
+      : slot.indexOf("project:") === 0 ? "k-project"
       : slot === "reading" ? "k-reading" : slot === "lately" || slot === "coming" ? "k-lately" : "k-other";
   }
 
@@ -466,7 +475,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
 
     var where = el("div");
     where.id = "where";
-    where.textContent = "Drag a card. Double-click one to pull it apart. Flick a card you only read to the edge. Nothing is allowed but by your click.";
+    where.textContent = "Click a project, or drag it onto Willow, to bring it out; Go in to work in it. Drag a card. Double-click one to pull it apart. Flick a card you only read to the edge. Nothing is allowed but by your click.";
     document.body.appendChild(where);
   }
 
@@ -497,14 +506,21 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       s.type = "button";
       s.title = li.title;
       s.dataset.folder = li.dataset.folder;
-      s.addEventListener("click", function () { openProject(s); });
+      grabSat(s);
       room.appendChild(s);
     });
 
-    // the cards: copies of the page's own, small until pulled apart
-    var answers = cards.filter(function (c) { return c.slot.indexOf("ask:") === 0; });
-    cards.forEach(function (c) { if (c.slot.indexOf("ask:") !== 0 && c.el.parentNode) c.el.parentNode.removeChild(c.el); });
-    cards = answers;
+    // the cards: copies of the page's own, small until pulled apart; what
+    // you asked and the projects you brought out stay in the air
+    var mine = function (c) { return c.slot.indexOf("ask:") === 0 || c.slot.indexOf("project:") === 0; };
+    var kept = cards.filter(mine);
+    cards.forEach(function (c) {
+      if (mine(c)) return;
+      if (c.el.parentNode) c.el.parentNode.removeChild(c.el);
+      if (c.spine && c.spine.parentNode) c.spine.parentNode.removeChild(c.spine);
+    });
+    cards = kept;
+    kept.forEach(function (c) { if (c.slot.indexOf("project:") === 0) projectCard(c.el.dataset.folder); });
     $$("section.card", main).forEach(function (sec) {
       if (sec.classList.contains("note")) {
         toast(sec.textContent, sec.classList.contains("refused"));
@@ -601,10 +617,94 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     layout();
   }
 
+  // a project, brought out: first a small card in the air (where it stands,
+  // Go in); pulled apart, its to-do, its shelf, Stop; Go in, its own room
   function openProject(s) {
-    project = s.dataset.folder;
+    return projectCard(s.dataset.folder, true);
+  }
+
+  function goIn(folder) {
+    project = folder;
     setSize("project");
     return showProject();
+  }
+
+  function projectCard(folder, bring) {
+    return fetch("/project?f=" + encodeURIComponent(folder), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (text) {
+        var main = text && $("main", new DOMParser().parseFromString(text, "text/html"));
+        if (!main) return;
+        var have = cards.filter(function (c) { return c.slot === "project:" + folder; })[0];
+        var sec = have ? have.el : el("section", "card project");
+        sec.dataset.folder = folder;
+        $$(":scope > :not(.cardbar)", sec).forEach(function (n) { sec.removeChild(n); });
+        sec.appendChild(el("p", "kind", "Project"));
+        sec.appendChild(el("h2", "", (($(".projecthead h1", main) || {}).textContent) || folder));
+        sec.appendChild(el("p", "says", (($(".projecthead .says", main) || {}).textContent) || ""));
+        var acts = el("div", "acts");
+        var go = el("button", "", "Go in");
+        go.type = "button";
+        go.title = "Open the project as a room of its own";
+        go.addEventListener("click", function (ev) { ev.stopPropagation(); goIn(folder); });
+        acts.appendChild(go);
+        sec.appendChild(acts);
+        $$("section.card", main).forEach(function (part) {
+          if (part.classList.contains("note")) return;
+          if (part.classList.contains("needs")) return; // already in the air, as its own card
+          var div = el("div", "part");
+          Array.prototype.slice.call(part.childNodes).forEach(function (n) { div.appendChild(n); });
+          sec.appendChild(div);
+        });
+        if (have) {
+          wireActs();
+          if (bring && have.aside) setAside(have, false);
+          layout();
+          return;
+        }
+        if (!bring) return;
+        add(sec, true);
+        requestAnimationFrame(function () { requestAnimationFrame(layout); });
+      })
+      .catch(function () { toast("The project couldn't be opened just now.", true); });
+  }
+
+  // a project dragged from the orbit onto Willow comes out as its card;
+  // let go anywhere else, it goes back to its place
+  function grabSat(s) {
+    var sx, sy, ox, oy, moved = false;
+    s.addEventListener("pointerdown", function (ev) {
+      if (size !== "room") return;
+      s.setPointerCapture(ev.pointerId);
+      sx = ev.clientX; sy = ev.clientY; ox = s.offsetLeft; oy = s.offsetTop; moved = false;
+      s.classList.add("drag");
+    });
+    s.addEventListener("pointermove", function (ev) {
+      if (!s.classList.contains("drag")) return;
+      var dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      if (!moved) return;
+      s.style.left = ox + dx + "px";
+      s.style.top = oy + dy + "px";
+      $("#core").classList.toggle("near", over(ev));
+    });
+    s.addEventListener("pointerup", function (ev) {
+      if (!s.classList.contains("drag")) return;
+      s.classList.remove("drag");
+      $("#core").classList.remove("near");
+      if (moved) {
+        if (over(ev)) openProject(s);
+        layout();
+      }
+    });
+    s.addEventListener("click", function (ev) {
+      if (moved) { moved = false; ev.preventDefault(); return; }
+      openProject(s);
+    });
+  }
+  function over(ev) {
+    var r = $("#core").getBoundingClientRect();
+    return ev.clientX >= r.left - 20 && ev.clientX <= r.right + 20 && ev.clientY >= r.top - 20 && ev.clientY <= r.bottom + 20;
   }
 
   function showProject() {
@@ -647,8 +747,9 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       var spine = el("button", "spine", (($("h2", c.el) || $(".kind", c.el) || {}).textContent) || "a card");
       spine.type = "button";
       spine.title = "Bring it back";
+      if (c.spine && c.spine.parentNode) c.spine.parentNode.removeChild(c.spine);
+      c.spine = spine;
       spine.addEventListener("click", function () {
-        spine.parentNode.removeChild(spine);
         setAside(c, false);
         var air = cards.filter(function (o) { return !o.aside && !o.waits && o !== c; });
         if (air.length >= AIR) setAside(air[0], true, true);
@@ -657,6 +758,8 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       if (!quiet) toast("Set aside, at the edge of the page. Nothing was done.");
     } else {
       asideSlots[c.slot] = false; // brought out by you: it stays out
+      if (c.spine && c.spine.parentNode) c.spine.parentNode.removeChild(c.spine);
+      c.spine = null;
     }
     keep();
     layout();
@@ -793,7 +896,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
           .then(function (got) {
             busy--;
             toast(got.said, got.refused);
-            if (card && !got.refused && card.classList.contains("air")) {
+            if (card && !got.refused && card.classList.contains("air") && !card.classList.contains("project")) {
               card.style.opacity = "0";
               card.style.transform = "scale(.3)";
             }
@@ -1881,9 +1984,22 @@ def project_page(
            "for you is kept on it.</p>")
         + "</section>"
     )  # fmt: skip
+    asks = sum(1 for p in parts if 'class="card needs"' in p)
+    open_rows = sum(1 for r in rows if not r.startswith("<li class='done'>"))
+    kept = len(shelf.get("items", []))
+    said = [
+        "an assistant can read here" if reading else "no assistant can read here",
+        f"{open_rows} to do" if open_rows else "nothing to do yet",
+    ]
+    if kept:
+        said.append(f"{kept} on its shelf")
+    if asks:
+        said.insert(0, f"{asks} waiting on your Allow")
+    line = "; ".join(said)
     head = (
         f'<div class="projecthead"><h1>{esc(Path(folder).name or folder)}</h1>'
-        f'<p class="soft">{esc(folder)}</p></div>'
+        f'<p class="soft">{esc(folder)}</p>'
+        f'<p class="says">{esc(line[:1].upper() + line[1:])}.</p></div>'
     )
     return shell(box, token, "/project", parts, head)
 

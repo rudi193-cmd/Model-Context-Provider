@@ -4,7 +4,10 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
-- **A project is a room to work in.** Click a project on the orbit and it
+- **A project comes out as a card first.** Click a project on the orbit, or
+  drag it onto Willow, and a small card says where it stands; pull it apart
+  to work in it there, or Go in for its own room.
+- **A project is a room to work in.** Go in to a project and it
   opens: whether your assistant can read your files there (Stop) or asks to
   (Allow), its to-do list, where you add something for your assistant to do
   (it waits for your Allow) and drop what is no longer wanted, and what

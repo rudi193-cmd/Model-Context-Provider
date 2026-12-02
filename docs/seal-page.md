@@ -50,7 +50,12 @@ itself when something changes.
 
 **Your projects are where your assistants work for you.** A project is a
 folder an assistant session works in: a repository, a box, the folder its
-shelf is for. Click one on the orbit and Willow moves to the corner while
+shelf is for. Click one on the orbit, or drag it onto Willow (mockup 10's
+"a project on Willow"), and it comes out first as a small card in the air:
+its name and where it stands in a line (how many things wait on your
+Allow, whether an assistant can read there, what is to do, what is on its
+shelf). Pull the card apart for the rest, worked right there; it stays out
+while you add, drop or stop. **Go in** and Willow moves to the corner while
 the project opens as a room of its own (mockup 10's "one project"):
 whether an assistant can read your files there now, with Stop, or asks to,
 with Allow; **To do here**, where you add something for your assistant to
