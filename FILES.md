@@ -80,6 +80,7 @@ model-context-provider/
 │   ├── test_answer.py                      a model returns one sentence, and the person seals it
 │   ├── test_backup.py                      the box and what is kept beside it, copied and checked
 │   ├── test_bench.py                       bench.py's timing and pyperformance's t-test
+│   ├── test_box_grant.py                   an assistant asking for one of the person's boxes by name; the ladder per box
 │   ├── test_boxes.py                       the boxes' stacks, words and lay.py, which never seals
 │   ├── test_bring_in.py                    notes, a calendar, an export, email or texts brought into the folder
 │   ├── test_capture.py                     one thing handed in to keep, for the person's seal

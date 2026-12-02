@@ -1930,24 +1930,37 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
             (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
         )
         n, offer = runtime.yeses(box, folder), offer_for(box, folder)
-        before = (f"You’ve allowed this project {'once' if n == 1 else f'{n} times'} "
+        abox = folder.startswith(runtime.BOX_KEY)
+        what = "box" if abox else "project"
+        before = (f"You’ve allowed this {what} {'once' if n == 1 else f'{n} times'} "
                   "before." if n else "")  # fmt: skip
         if offer:
-            before += (" You can allow it from now on, so a session here isn’t "
-                       "asked about again until you stop it or its box’s stack "
-                       "changes.")  # fmt: skip
+            before += (" You can allow it from now on, so a session isn’t asked "
+                       f"about this {what} again until you stop it or its box’s "
+                       "stack changes.")  # fmt: skip
         body = (
-            '<p class="kind">A session asking to read your files</p>'
-            f"<h2>{esc(folder)}</h2>"
+            '<p class="kind">A session asking to read '
+            + ("one of your boxes" if abox else "your files")
+            + "</p>"
+            f"<h2>{esc(runtime.folder_said(folder) if abox else folder)}</h2>"
             + (f'<p class="soft ladder">{esc(before.strip())}</p>' if before else "")
         )
-        line = ("A yes lets this session read your files, withheld, until it ends. "
-                "You can stop it any time.")  # fmt: skip
-        more = ("An assistant session working in this folder asks to read from "
-                "your files. If you say yes, it is answered directly until that "
-                "session ends: what your files hold on what it asks, and what a "
-                "job it runs in the sandbox prints, with names and numbers "
-                "withheld. You are not asked again for each one. Everything it is "
+        line = (
+            "A yes lets this session read "
+            + ("this box" if abox else "your files")
+            + ", withheld, until it ends. You can stop it any time."
+        )
+        more = (("An assistant session asks to read from this box, one you set "
+                 "up to work from. If you say yes, it is answered directly until "
+                 "that session ends: what this box holds on what it asks, with "
+                 "names and numbers withheld. Your other boxes stay closed to it. "
+                 if abox else
+                 "An assistant session working in this folder asks to read from "
+                 "your files. If you say yes, it is answered directly until that "
+                 "session ends: what your files hold on what it asks, and what a "
+                 "job it runs in the sandbox prints, with names and numbers "
+                 "withheld. ")
+                + "You are not asked again for each one. Everything it is "
                 "given is on your shared page, and you can stop it there at any "
                 "time. It ends by itself when the session does.")  # fmt: skip
         sealing = "Allow for this session"
@@ -1956,17 +1969,22 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
             (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
         )
         n = runtime.yeses(box, folder)
+        abox = folder.startswith(runtime.BOX_KEY)
         body = (
-            '<p class="kind">A project you keep allowing</p>'
-            f"<h2>{esc(folder)}</h2>"
-            f'<p class="soft ladder">You’ve allowed a session here {esc(n)} '
-            f"time{'s' * (n != 1)}.</p>"
+            f'<p class="kind">A {"box" if abox else "project"} you keep allowing</p>'
+            f"<h2>{esc(runtime.folder_said(folder) if abox else folder)}</h2>"
+            f'<p class="soft ladder">You’ve allowed a session '
+            f"{'into it' if abox else 'here'} {esc(n)} time{'s' * (n != 1)}.</p>"
         )
-        line = ("A yes lets every assistant session working in this folder read "
-                "your files, withheld, without asking you, until you stop it.")  # fmt: skip
-        more = ("You have said yes to sessions in this folder again and again, so "
+        line = (("A yes lets every assistant session read this box, withheld, "
+                 "without asking you, until you stop it.") if abox else
+                ("A yes lets every assistant session working in this folder read "
+                 "your files, withheld, without asking you, until you stop it."))  # fmt: skip
+        more = ("You have said yes to sessions "
+                + ("asking for this box" if abox else "in this folder") + " again and again, so "
                 "you are offered a yes from now on: each assistant session that "
-                "works here is let in when it starts, as if you had allowed it, "
+                + ("asks for it is let in" if abox else "works here is let in when it starts")
+                + ", as if you had allowed it, "
                 "and is given what your files hold on what it asks, with names "
                 "and numbers withheld. Everything it is given is still on your "
                 "shared page. Stop ends it for every session. It also ends by "
@@ -2098,13 +2116,22 @@ def page(
     return shell(box, token, "/", parts, head)
 
 
+def where_said(f: str) -> str:
+    """A grant's folder as a row heads it: its name in bold and where it is,
+    or one of the person's boxes as "your box NAME" and its folder."""
+    if f.startswith(runtime.BOX_KEY):
+        return (f"<b>{esc(runtime.folder_said(f))}</b> "
+                f'<span class="soft">{esc(f[len(runtime.BOX_KEY) :])}</span>')  # fmt: skip
+    return f'<b>{esc(Path(f).name or f)}</b> <span class="soft">{esc(f)}</span>'
+
+
 def projects(box: Path) -> list[dict]:
     """Each project folder a session has asked from, newest first: lit while
     a session there can read the person's files."""
     seen: dict = {}
     for g in runtime.call(box, "grants", door="page").get("grants", []):
         f = str(g.get("for", ""))
-        if not f:
+        if not f or f.startswith(runtime.BOX_KEY):  # a box is said as one of theirs
             continue
         lit = seen.get(f, {}).get("lit", False) or g.get("stands") == "open"
         seen[f] = {"for": f, "since": g.get("since", ""), "lit": lit}
@@ -2126,15 +2153,23 @@ def stage(box: Path, home: str, asked: str = "") -> str:
     """The ring and its headline, the box to ask your own files, and your
     projects around them (mockup 10's orbit, laid out by the page's script;
     without it, a row)."""
-    # the boxes the person set up come first: what they made to work from
+    # the boxes the person set up come first: what they made to work from,
+    # lit while a session can read one of them
+    reading = {g["for"] for g in runtime.call(box, "grants", door="page").get("grants", [])
+               if g.get("stands") == "open"}  # fmt: skip
+
+    def lit(g: list) -> bool:
+        return any(runtime.BOX_KEY + b["box"] in reading for b in g)
+
     chips = "".join(
-        f'<li class="project box" data-box="{esc(name)}" '
+        f'<li class="project box{" lit" * lit(g)}" data-box="{esc(name)}" '
         f'data-files="{sum(b["files"] for b in g if not b["part"]) or sum(b["files"] for b in g)}" '
         f'data-parts="{esc("|".join(b["part"] + ":" + str(b["files"]) for b in g if b["part"]))}" '
         f'title="{esc(name)}: '
         + esc(f"your box{' and its ' + str(len(g) - 1) + ' part' + 's' * (len(g) != 2) if len(g) > 1 else ''}")
         + (f", {sum(b['waits'] or 0 for b in g)} waiting on your seal"
            if any(b["waits"] for b in g) else "")
+        + (", an assistant can read it now" if lit(g) else "")
         + f'"><a href="/box?p={urllib.parse.quote(name, safe="")}">{esc(name)}</a></li>'
         for name, g in your_boxes(box).items()
     )  # fmt: skip
@@ -2416,21 +2451,30 @@ def reading_card(box: Path, token: str) -> str:
         under = sum(1 for g in now if g["seal"] == s["seal"])
         reading = (f" {under} session{'s' * (under != 1)} reading now."
                    if under else " No session is reading now.")  # fmt: skip
+        abox = s["for"].startswith(runtime.BOX_KEY)
         rows += (
             f'<li class="ever" data-folder="{esc(s["for"])}">'
-            f"<b>{esc(Path(s['for']).name or s['for'])}</b> "
-            f'<span class="soft">{esc(s["for"])}</span><br>'
+            + where_said(s["for"])
+            + "<br>"
             f"<b>Allowed from now on</b>, since {esc(when(s['since']))}: each "
-            f"assistant session that works here is let in without asking you.{reading}"
+            "assistant session that "
+            + ("asks for this box" if abox else "works here")
+            + f" is let in without asking you.{reading}"
             '<div class="acts">'
             + button(token, "stop", s["seal"], "Stop from now on")
             + "</div></li>"
         )
     standing = {s["seal"] for s in ever}
     rows += "".join(
-        f'<li data-folder="{esc(g["for"])}"><b>{esc(Path(g["for"]).name or g["for"])}</b> '
-        f'<span class="soft">{esc(g["for"])}</span><br>'
-        f"An assistant session working in this folder, since {esc(when(g['since']))}. "
+        f'<li data-folder="{esc(g["for"])}">'
+        + where_said(g["for"])
+        + "<br>"
+        + (
+            "An assistant session reading this box"
+            if g["for"].startswith(runtime.BOX_KEY)
+            else "An assistant session working in this folder"
+        )
+        + f", since {esc(when(g['since']))}. "
         "It is given what your files hold on what it asks, with names and "
         "numbers withheld, until the session ends."
         + '<div class="acts">'

@@ -376,8 +376,8 @@ What else the door tells a model's client, before any tool is called:
 
 | Tool | Actions | Group | On |
 |---|---|---|---|
-| `grant` | | core | always |
-| `context` | | core | always |
+| `grant` | (may name a `box`) | core | always |
+| `context` | (may name a `box`) | core | always |
 | `page` | `read`, `propose`, `leave`, `answer`, `draft` | page | yes |
 | `report` | | reports | yes |
 | `timeline` | | reports | yes |
@@ -391,6 +391,18 @@ What else the door tells a model's client, before any tool is called:
 
 Nine tools and about 1,200 tokens by default, where there were 26 and
 about 3,000.
+
+**A box of yours, asked for by name.** `grant` with `box` (`work`, or
+`work/clients` for a part) asks for one of the boxes you listed in
+`boxes.txt`, the way a session asks for its folder: once a session,
+sealed by you, ended with the session or by Stop. Let in, `context` with
+the same `box` reads that box alone, withheld by your record's own words;
+your other boxes, and the session's folder, stay closed to it. A name that
+isn't one of yours is refused, and the refusal names the boxes there are,
+so a model can ask for the right one. The ladder counts your yeses for
+each box on its own, and a box allowed from now on asks again when the
+stacks beside that box change. Its index is kept beside your record, so
+nothing is written beside the box.
 
 **The groups are yours to switch.** The seal page has a page for it,
 **What a model is offered**: a card for each group, with what it is for,

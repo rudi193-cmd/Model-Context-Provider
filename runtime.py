@@ -741,13 +741,17 @@ def index(box: Path) -> Path:
     return at
 
 
-def bite(box: Path, question: str) -> subprocess.CompletedProcess:
+def bite(
+    box: Path, question: str, at: Path | None = None
+) -> subprocess.CompletedProcess:
     """The kernel's bite, from the index while it is current (claude-code's
     bite: the same JSON, exit code and row), else the kernel reading the
     folder. One program: `--keep` brings the index current in it first, as
     `index` would with a program of its own. A refusal is always the
-    kernel's own, so it says why."""
-    at = state(box) / "index"
+    kernel's own, so it says why. `at` keeps the index elsewhere: one of the
+    person's own boxes is read with its index beside the Provider's box,
+    so nothing is written beside theirs."""
+    at = at or state(box) / "index"
     run = willow(
         INDEXED, "bite", "--box", str(box), "--index", str(at), "--keep", question
     )
@@ -1173,6 +1177,8 @@ PLAIN = {
                        "Name them first: provider share_person name=NAME key=KEY, with the key they gave you."),
     "no_grant": ("This session hasn't been let into your files, so nothing ran and nothing was given.",
                  "Say yes to it on your seal page (it shows as a session asking to read your files); it lasts until the session ends."),
+    "no_such_box": ("An assistant asked for a box of yours that isn't one you listed, so nothing was asked or given.",
+                    "Only the boxes in boxes.txt beside your record can be asked for; add one there if you mean it to be."),
     "job_refused": ("That job couldn't be run.",
                     "Nothing ran. The reason it gave says what to fix first: a job with a network line, a sandbox program that is missing (name a Python that has Kartikeya in kart-python beside your record), or a resource group that isn't running."),
     "no_such_job": ("That isn't a job this session queued.",
@@ -3647,12 +3653,13 @@ def grant_seals(box: Path) -> dict:
     return {e["seal"]: g for g, e in grants_known(box).items()}
 
 
-def grant_of(where, session, known: dict | None = None) -> tuple[str, str, str]:
+def grant_of(where, session, known: dict | None = None, key: str = "") -> tuple[str, str, str]:  # fmt: skip
     """(its id, its folder, the words the person seals) for a session in a
-    folder; an id of "" when either is missing. A session that ended and
-    started again (resumed, under the same id) asks anew: its words say
-    which asking this is, so an ended yes never opens again."""
-    folder = task_folder(where)
+    folder, or (key) for one of the person's boxes; an id of "" when either
+    is missing. A session that ended and started again (resumed, under the
+    same id) asks anew: its words say which asking this is, so an ended yes
+    never opens again."""
+    folder = key or task_folder(where)
     if not folder or not isinstance(session, str) or not session.strip():
         return "", folder, ""
     data = f"for: {folder}\nsession: {session.strip()}\n"
@@ -3663,19 +3670,36 @@ def grant_of(where, session, known: dict | None = None) -> tuple[str, str, str]:
     return hashlib.sha256(data.encode()).hexdigest()[:12], folder, data
 
 
-def grant_ask(box: Path, where, session) -> dict:
+def box_key(box: Path, named) -> tuple[str, dict | None]:
+    """The grant key for one of the person's boxes by its name, or a refusal
+    that names the boxes there are. No name: ("", None), a folder's grant."""
+    if named is None or named == "":
+        return "", None
+    b = box_named(box, named)
+    if b is None:
+        there = ", ".join(box_name(p) for p in person_boxes(box)) or "none listed"
+        return "", {"state": "refused", "code": "no_such_box",
+                    "why": f"no box of the person's named {str(named)[:80]!r} "
+                           f"(their boxes: {there})"}  # fmt: skip
+    return BOX_KEY + str(b), None
+
+
+def grant_ask(box: Path, where, session, named=None) -> dict:
     """Ask the person, once, to let this session read from their files while
-    it works in this folder. It is proposed through the kernel under a
-    question of its own; sealed, every tool answers this session directly
-    until the session ends or the person stops it. Asking again says where
-    it stands and proposes nothing twice."""
+    it works in this folder, or (named) from one of their own boxes. It is
+    proposed through the kernel under a question of its own; sealed, every
+    tool answers this session directly until the session ends or the person
+    stops it. Asking again says where it stands and proposes nothing twice."""
+    key, no = box_key(box, named)
+    if no:
+        return no
     known = grants_known(box)
-    gid, folder, data = grant_of(where, session, known)
+    gid, folder, data = grant_of(where, session, known, key)
     if not gid:
         return {"state": "refused", "code": "no_grant",
                 "why": "no folder or no session to ask a grant for"}  # fmt: skip
     if gid in known and not known[gid].get("ended"):
-        if granted(box, where, session):
+        if granted(box, where, session, named):
             return {"state": "granted", "grant": gid, "for": folder}
         owed = waiting_seals(box)
         if known[gid]["seal"] in owed:
@@ -3693,9 +3717,10 @@ def grant_ask(box: Path, where, session) -> dict:
     asked = asked_of_kernel(box, f"grant {gid}")
     if asked.get("state") == "refused":
         return asked
-    prop = {"path": f"grants/{gid}.md", "data": data, "cites": [],
-            "claim": f"a session working in {Path(folder).name} asks to read from "
-                     "your files until it ends"}  # fmt: skip
+    claim = (f"a session asks to read from {folder_said(folder)} until it ends"
+             if key else f"a session working in {Path(folder).name} asks to read "
+             "from your files until it ends")  # fmt: skip
+    prop = {"path": f"grants/{gid}.md", "data": data, "cites": [], "claim": claim}
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "suggestions.jsonl"
         f.write_text(json.dumps(prop) + "\n")
@@ -3741,6 +3766,38 @@ def person_boxes(box: Path) -> list[Path]:
     return out
 
 
+def box_name(b: Path) -> str:
+    """A box as the person and a model name it: its project, or
+    PROJECT/PART for a box under PROJECT/parts/PART/."""
+    here = b.parent if b.name == "box" else b
+    if here.parent.name == "parts":
+        return f"{here.parent.parent.name}/{here.name}"
+    return here.name
+
+
+#: a grant for one of the person's boxes is kept under this, then the box's
+#: path, where a folder's grant is kept under the folder: a folder is always
+#: whole, so the two never meet
+BOX_KEY = "box:"
+
+
+def box_named(box: Path, name) -> Path | None:
+    """The person's own box by the name a model gives (work, work/clients),
+    or None: only a box they listed in boxes.txt is ever one."""
+    if not isinstance(name, str) or not name.strip():
+        return None
+    want = name.strip().strip("/")
+    return next((b for b in person_boxes(box) if box_name(b) == want), None)
+
+
+def folder_said(folder: str) -> str:
+    """A grant's folder as the person reads it: a folder by its name, one of
+    their boxes as "your box NAME"."""
+    if folder.startswith(BOX_KEY):
+        return f"your box {box_name(Path(folder[len(BOX_KEY) :]))}"
+    return Path(folder).name or folder
+
+
 def box_said(b: Path) -> dict:
     """One box as the person sees it: its name, the project it is part of,
     the folders it reads and how many files they hold, the stacks beside it,
@@ -3754,11 +3811,7 @@ def box_said(b: Path) -> dict:
     if not reads and isinstance(made, dict) and made.get("pile"):
         reads = {"pile": made["pile"]}
     here = b.parent if b.name == "box" else b
-    part = ""
-    if here.parent.name == "parts":
-        project, part = here.parent.parent.name, here.name
-    else:
-        project = here.name
+    project, _, part = box_name(b).partition("/")
     files, more = 0, False
     for folder in reads.values():
         for _, _, names in os.walk(str(folder)):
@@ -3820,6 +3873,14 @@ def stack_print(box: Path) -> str:
     return h.hexdigest()[:16]
 
 
+def stack_for(box: Path, folder: str) -> str:
+    """The stacks a yes from now on was given under: one of the person's
+    boxes, its own (the *.md beside it); a folder, those beside this box."""
+    if folder.startswith(BOX_KEY):
+        return stack_print(Path(folder[len(BOX_KEY) :]))
+    return stack_print(box)
+
+
 def yeses(box: Path, folder: str) -> int:
     """How many sessions the person said yes to in this folder, each its own
     seal on the record. One let in by a yes from now on isn't counted again."""
@@ -3841,7 +3902,7 @@ def standing_for(box: Path, folder: str) -> str:
     """The yes from now on that stands for this folder, by its id, or "":
     sealed (the kernel says so, by that seal, in those words), not stopped,
     and the box's stacks as they were when it was given."""
-    off, stack = stopped(box), stack_print(box)
+    off, stack = stopped(box), stack_for(box, folder)
     for sid, e in standings_known(box).items():
         if e.get("for") != folder or e.get("seal") in off or e.get("stack") != stack:
             continue
@@ -3863,7 +3924,7 @@ def standing_offer(box: Path, folder: str) -> str:
                   if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
     if waits:
         return waits
-    stack, done = stack_print(box), seals_settled(box)
+    stack, done = stack_for(box, folder), seals_settled(box)
     # one offer for each three yeses: stopped, declined or let be, the next
     # waits for three more. Only a yes the person gave, ended by their stacks
     # changing rather than by them, is offered again at once.
@@ -3878,8 +3939,10 @@ def standing_offer(box: Path, folder: str) -> str:
     if asked_of_kernel(box, f"standing {sid}").get("state") == "refused":
         return ""
     prop = {"path": f"grants/standing-{sid}.md", "data": data, "cites": [],
-            "claim": f"every session working in {Path(folder).name} may read from "
-                     "your files from now on, without asking you"}  # fmt: skip
+            "claim": (f"every session may read from {folder_said(folder)} from now "
+                      "on, without asking you" if folder.startswith(BOX_KEY)
+                      else f"every session working in {Path(folder).name} may read "
+                      "from your files from now on, without asking you")}  # fmt: skip
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "suggestions.jsonl"
         f.write_text(json.dumps(prop) + "\n")
@@ -3943,13 +4006,16 @@ def worker_said(db: Path) -> str:
     return last[:400] if last.startswith("refused:") else ""
 
 
-def standing(box: Path, where, session) -> str:
-    """The grant that stands for this session in this folder, by its id, or
-    "": asked for here, sealed (the kernel says so, by that seal, in those
-    words), not stopped, and the session not ended. Nothing beside the box
-    is trusted for the yes itself."""
+def standing(box: Path, where, session, named=None) -> str:
+    """The grant that stands for this session in this folder, or (named) for
+    one of the person's boxes, by its id, or "": asked for here, sealed (the
+    kernel says so, by that seal, in those words), not stopped, and the
+    session not ended. Nothing beside the box is trusted for the yes itself."""
+    key, no = box_key(box, named)
+    if no:
+        return ""
     known = grants_known(box)
-    gid, _, data = grant_of(where or str(Path.cwd()), session, known)
+    gid, _, data = grant_of(where or str(Path.cwd()), session, known, key)
     entry = known.get(gid) if gid else None
     if not entry or entry.get("ended") or entry.get("seal") in stopped(box):
         return ""
@@ -3990,9 +4056,10 @@ def context_hooked(box: Path, question: str, where, session) -> dict:
     return got
 
 
-def granted(box: Path, where, session) -> bool:
-    """Whether the person's yes stands for this session in this folder."""
-    return bool(standing(box, where, session))
+def granted(box: Path, where, session, named=None) -> bool:
+    """Whether the person's yes stands for this session in this folder, or
+    (named) for one of their boxes."""
+    return bool(standing(box, where, session, named))
 
 
 def let_in(box: Path, kw: dict) -> bool:
@@ -4027,10 +4094,11 @@ def grants_listed(box: Path) -> dict:
         out.append({"grant": gid, "for": e.get("for", ""), "seal": e["seal"],
                     "since": e.get("ts", ""), "stands": stands,
                     "standing": bool(e.get("standing"))})  # fmt: skip
-    stack, ever = stack_print(box), []
+    ever = []
     for sid, e in sorted(
         standings_known(box).items(), key=lambda kv: kv[1].get("ts", "")
     ):
+        stack = stack_for(box, e.get("for", ""))
         stands = ("stopped" if e["seal"] in off else "waiting on your seal" if e["seal"] in owed
                   else "declined" if done.get(e["seal"]) == "decline"
                   else "asks again: its stacks changed" if e.get("stack") != stack
@@ -4042,10 +4110,48 @@ def grants_listed(box: Path) -> dict:
             "from_now_on": ever}  # fmt: skip
 
 
-def context_granted(box: Path, question: str) -> dict:
+def read_box(box: Path, b: Path, question: str) -> dict:
+    """One of the person's own boxes asked, as read() asks this one: its
+    index kept beside this box, and nothing written beside theirs."""
+    if not str(question or "").strip():
+        return {"state": "refused", "code": "no_question",
+                "why": "a question needs words"}  # fmt: skip
+    at = state(box) / "boxes" / hashlib.sha256(str(b).encode()).hexdigest()[:12]
+    at.mkdir(parents=True, exist_ok=True)
+    run = bite(b, question, at / "index")
+    if run.returncode == 2:
+        return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
+    return json.loads(run.stdout)
+
+
+def context_model(box: Path, arg, where, session) -> dict:
+    """The context tool: a question, or {"question", "box"}. A box named is
+    one of the person's own: read only under this session's grant for that
+    box, else said as context() says it here, never its passages."""
+    if not isinstance(arg, dict):
+        return (context_granted(box, str(arg)) if granted(box, where, session)
+                else context(box, str(arg)))  # fmt: skip
+    question, named = str(arg.get("question") or ""), arg.get("box")
+    if named is None or named == "":
+        return context_model(box, question, where, session)
+    _, no = box_key(box, named)
+    if no:
+        return no
+    if not granted(box, where, session, named):
+        return {"state": "refused", "code": "no_grant",
+                "why": f"this session has no grant for the box {named!r}: ask for "
+                       "it with grant (box) and tell the person it waits on them"}  # fmt: skip
+    return context_granted(box, question, box_named(box, named))
+
+
+def context_granted(box: Path, question: str, b: Path | None = None) -> dict:
     """Under a grant: what the files hold on these words, withheld, with
-    where each passage is from. No page is proposed and nothing waits."""
-    got = read(box, question)
+    where each passage is from. No page is proposed and nothing waits. (b)
+    one of the person's own boxes, read in place of this one, withheld by
+    this box's words all the same."""
+    got = read(box, question) if b is None else read_box(box, b, question)
+    if b is not None and got.get("state") == "sealed":
+        return {"state": "populated"}  # a page sealed there is left from there
     if got.get("state") == "sealed":
         # the kernel answers a question the person sealed a page for with
         # that seal, and serves no passage: give the page, as leave would,
@@ -5539,10 +5645,8 @@ VERBS = {
         "propose": lambda box, arg, **kw: propose(box),
         "leave": lambda box, arg, **kw: leave_to_model(box),
         "answer": lambda box, arg, **kw: answer(box, str(arg)),
-        "context": lambda box, arg, **kw: (
-            context_granted(box, str(arg))
-            if granted(box, kw.get("where"), kw.get("session"))
-            else context(box, str(arg))
+        "context": lambda box, arg, **kw: context_model(
+            box, arg, kw.get("where"), kw.get("session")
         ),
         "draft": lambda box, arg, **kw: draft(
             box, str(arg), kw.get("ask"), kw.get("door", "")
@@ -5563,9 +5667,13 @@ VERBS = {
         "timeline": lambda box, arg, **kw: timeline_to_model(box, arg, let_in(box, kw)),
         "feed": lambda box, arg, **kw: feed_to_model(box, arg, let_in(box, kw)),
         # the one yes of a session: asked for, or where it stands
+        # one of the person's own boxes, by name ({"box": NAME}), or this folder
         "grant": lambda box, arg, **kw: grant_ask(
-            box, kw.get("where"), kw.get("session")
-        ),
+            box,
+            kw.get("where"),
+            kw.get("session"),
+            arg.get("box") if isinstance(arg, dict) else None,
+        ),  # fmt: skip
         # a job in Kartikeya's sandbox over the folder, under that yes
         "job": lambda box, arg, **kw: job(box, arg, kw.get("where"), kw.get("session")),
         # the same, too long to wait on: queued, worked, asked for by its id
@@ -5980,8 +6088,8 @@ EVERYDAY = ("core", "page", "reports", "notes", "tasks", "shelf", "jobs")
 #: tool → (its family, {action: (the verb, what it needs, what it may take)}).
 #: A tool with one action names it "": it takes no action at all.
 TOOLS = {
-    "grant": ("core", {"": ("grant", (), ())}),
-    "context": ("core", {"": ("context", ("question",), ())}),
+    "grant": ("core", {"": ("grant", (), ("box",))}),
+    "context": ("core", {"": ("context", ("question",), ("box",))}),
     "page": ("page", {
         "read": ("read", ("question",), ()),
         "propose": ("propose", (), ()),

@@ -160,6 +160,9 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         )
     if code == "no_grant":
         return runtime.call(box, "job", "ls", door="mcp", where="/w", session="s")
+    if code == "no_such_box":
+        return runtime.call(box, "grant", {"box": "attic"}, door="mcp", where="/w",
+                            session="s")  # fmt: skip
     if code in ("job_refused", "job_too_long"):
         got = runtime.call(box, "grant", door="mcp", where="/w", session="s")
         run = runtime.willow("kernel.py", "seal", "--box", str(box), got["seal"])

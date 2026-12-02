@@ -4,6 +4,15 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **An assistant asks for a box of yours, the way it asks for a folder.**
+  `grant` with `box` (`work`, `work/clients`) asks for one of the boxes
+  you listed; your seal lets that session read that box alone, with
+  `context` and the same `box`, until the session ends or you stop it.
+  The card says "your box work", the box lights up on Home while it is
+  read, and Who can read lists it by name. The ladder counts your yeses
+  per box: the third offers Allow from now on for that box, which asks
+  again when the stacks beside it change. A name that isn't one of yours
+  is refused with the names that are.
 - **Your boxes come first, as a graph.** List the boxes you set up to
   work from in `boxes.txt` beside your record, one a line, and Home puts
   them round Willow ahead of the folders an assistant asked from: each
