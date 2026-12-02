@@ -219,6 +219,11 @@ li.project::before, .sat::before { content: ""; display: inline-block;
   margin-right: .45rem; vertical-align: middle; }
 li.project.lit, .sat.here { color: var(--ink); border-color: var(--go); }
 li.project.lit::before, .sat.here::before { background: var(--go); }
+li.project.box, .sat.boxsat { color: var(--ink); font-weight: 600;
+  border-radius: .4rem; border-color: var(--catkin); }
+li.project.box::before, .sat.boxsat::before { border-radius: .1rem;
+  background: var(--catkin); }
+li.project.box a { color: inherit; text-decoration: none; }
 .card.answer { border-left: .25rem solid var(--go); }
 .flash { outline: 2px solid var(--catkin); outline-offset: 4px; }
 .card.pending { opacity: .8; }
@@ -239,10 +244,21 @@ body.roomy nav.top { position: relative; z-index: 70; }
 body.roomy.size-room nav.top, body.roomy.size-strip nav.top { position: fixed;
   top: 0; left: 0; right: 0; padding: .8rem clamp(1rem, 4vw, 4rem); margin: 0; }
 #room { position: fixed; inset: 0; overflow: hidden; z-index: 1;
-  background: radial-gradient(circle at 50% 46%, var(--card) 0, transparent 36%),
-  var(--paper); }
-#orbit { position: absolute; border: 1px dashed var(--line); border-radius: 50%;
-  pointer-events: none; }
+  background: var(--paper); }
+/* the projects still sit on an oval round Willow, but it isn't drawn: drawn,
+   with her ring in the middle, the room looked like an eye looking back
+   (the owner, 2026-12-01) */
+svg.sky { display: none; }
+#orbit { display: block; position: absolute; inset: 0; pointer-events: none;
+  overflow: visible; }
+#orbit .star { fill: var(--soft); }
+#orbit .orb { fill: none; stroke: var(--soft); stroke-width: .7; }
+#orbit .edge { stroke: var(--line); stroke-width: .8; opacity: .8; }
+#orbit .edge.box { stroke: var(--catkin); opacity: .45; }
+#orbit .edge.here { stroke: var(--go); opacity: .7; }
+#orbit .edge.part { stroke-dasharray: 3 3; opacity: .55; }
+#orbit .node { fill: var(--paper); stroke: var(--line); stroke-width: .8; }
+#orbit .node.box { stroke: var(--catkin); }
 #core { --wait: 0deg; position: absolute; z-index: 5; border-radius: 50%; display: grid;
   place-items: center; text-align: center; cursor: default;
   background: radial-gradient(circle at 38% 34%, var(--card), var(--paper) 75%);
@@ -259,7 +275,8 @@ body.roomy.size-room nav.top, body.roomy.size-strip nav.top { position: fixed;
 #core.calm .count { display: none; }
 #core .sub { font-size: .75rem; color: var(--soft); }
 #room form.ask { position: absolute; z-index: 40; max-width: none; margin: 0; }
-.sat { position: absolute; z-index: 3; transition: left .52s, top .52s; touch-action: none; }
+.sat { position: absolute; z-index: 3; touch-action: none; }
+.sat.part { font-size: .75rem; font-weight: normal; padding: .15rem .6rem; }
 .sat.drag { transition: none; z-index: 60; cursor: grabbing;
   box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .4); }
 #core.near { outline: 2px dashed var(--go); outline-offset: 10px; }
@@ -436,8 +453,11 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
   function build() {
     room = el("div");
     room.id = "room";
-    var orbit = el("div");
+    // the sky is the page's own empty svg, moved in: its namespace is taken
+    // from it, so no address is written in this script
+    var orbit = $("svg.sky") || el("div");
     orbit.id = "orbit";
+    SVG = orbit.namespaceURI;
     var core = el("div");
     core.id = "core";
     core.title = "Double-click to fold: the room, the list, the strip";
@@ -506,9 +526,24 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       var s = el("button", "sat" + (li.classList.contains("lit") ? " here" : ""), li.textContent);
       s.type = "button";
       s.title = li.title;
-      s.dataset.folder = li.dataset.folder;
+      s.dataset.folder = li.dataset.box ? "box:" + li.dataset.box : li.dataset.folder;
+      if (li.dataset.box) s.classList.add("boxsat");
+      s.dataset.weight = li.dataset.files || "0";
       grabSat(s);
       room.appendChild(s);
+      // a box's parts hang off it, each on its own line
+      (li.dataset.parts ? li.dataset.parts.split("|") : []).forEach(function (p) {
+        var bits = p.split(":");
+        var c = el("button", "sat boxsat part", bits[0]);
+        c.type = "button";
+        c.title = bits[0] + ": a part of " + li.dataset.box;
+        c.dataset.folder = s.dataset.folder;
+        c.dataset.parent = s.dataset.folder;
+        c.dataset.node = s.dataset.folder + "/" + bits[0];
+        c.dataset.weight = bits[1] || "0";
+        grabSat(c);
+        room.appendChild(c);
+      });
     });
 
     // the cards: copies of the page's own, small until pulled apart; what
@@ -630,8 +665,16 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     return showProject();
   }
 
+  // a project is a folder an assistant asked from, or ("box:NAME") one of
+  // the boxes the person set up, with its parts
+  function urlOf(key) {
+    return key.indexOf("box:") === 0
+      ? "/box?p=" + encodeURIComponent(key.slice(4))
+      : "/project?f=" + encodeURIComponent(key);
+  }
+
   function projectCard(folder, bring) {
-    return fetch("/project?f=" + encodeURIComponent(folder), { credentials: "same-origin" })
+    return fetch(urlOf(folder), { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (text) {
         var main = text && $("main", new DOMParser().parseFromString(text, "text/html"));
@@ -640,7 +683,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         var sec = have ? have.el : el("section", "card project");
         sec.dataset.folder = folder;
         $$(":scope > :not(.cardbar)", sec).forEach(function (n) { sec.removeChild(n); });
-        sec.appendChild(el("p", "kind", "Project"));
+        sec.appendChild(el("p", "kind", folder.indexOf("box:") === 0 ? "Your box" : "Project"));
         sec.appendChild(el("h2", "", (($(".projecthead h1", main) || {}).textContent) || folder));
         sec.appendChild(el("p", "says", (($(".projecthead .says", main) || {}).textContent) || ""));
         var acts = el("div", "acts");
@@ -670,8 +713,8 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       .catch(function () { toast("The project couldn't be opened just now.", true); });
   }
 
-  // a project dragged from the orbit onto Willow comes out as its card;
-  // let go anywhere else, it goes back to its place
+  // a project dragged onto Willow comes out as its card; let go anywhere
+  // else, it stays where you put it, and the others make room
   function grabSat(s) {
     var sx, sy, ox, oy, moved = false;
     s.addEventListener("pointerdown", function (ev) {
@@ -685,17 +728,30 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       var dx = ev.clientX - sx, dy = ev.clientY - sy;
       if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
       if (!moved) return;
-      s.style.left = ox + dx + "px";
-      s.style.top = oy + dy + "px";
+      var n = nodes[keyOf(s)];
+      if (n) {
+        n.drag = true;
+        n.x = ev.clientX; n.y = ev.clientY; n.vx = 0; n.vy = 0;
+      } else {
+        s.style.left = ox + dx + "px";
+        s.style.top = oy + dy + "px";
+      }
       $("#core").classList.toggle("near", over(ev));
     });
     s.addEventListener("pointerup", function (ev) {
       if (!s.classList.contains("drag")) return;
       s.classList.remove("drag");
       $("#core").classList.remove("near");
+      var n = nodes[keyOf(s)];
+      if (n) n.drag = false;
       if (moved) {
-        if (over(ev)) openProject(s);
-        layout();
+        if (over(ev)) {
+          openProject(s);
+          if (n) n.held = null; // back to its own place on the orbit
+        } else if (n) {
+          hold(n);
+        }
+        if (!n) layout();
       }
     });
     s.addEventListener("click", function (ev) {
@@ -716,7 +772,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       pane.id = "projectroom";
       room.appendChild(pane);
     }
-    return fetch("/project?f=" + encodeURIComponent(project), { credentials: "same-origin" })
+    return fetch(urlOf(project), { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (text) {
         if (!text) return;
@@ -811,6 +867,168 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     e.style.top = y + "px";
     if (w != null) { e.style.width = w + "px"; e.style.height = h + "px"; }
   }
+  // the sky behind the room, in light lines as a plot or a star chart draws
+  // them: orbits at several sizes and tilts (never one oval round Willow,
+  // which read as an eye), a hairline from Willow to each box and project,
+  // and a scatter of points thicker towards the middle, for depth
+  var SVG = ""; // the svg namespace, from the page's own svg (build)
+  // an object's own names, spelled out by hand: this page's source never
+  // names the key's word after a dot, not even in a builtin's name
+  function names(o) {
+    var out = [];
+    for (var n in o) if (Object.prototype.hasOwnProperty.call(o, n)) out.push(n);
+    return out;
+  }
+  function svg(tag, cls, at) {
+    var n = document.createElementNS(SVG, tag);
+    if (cls) n.setAttribute("class", cls);
+    names(at).forEach(function (k) { n.setAttribute(k, at[k]); });
+    return n;
+  }
+  function sky(w, h, cx, cy, RX, RY) {
+    var s = $("#orbit");
+    if (!s || !SVG) return;
+    s.setAttribute("viewBox", "0 0 " + w + " " + h);
+    s.setAttribute("width", w);
+    s.setAttribute("height", h);
+    s.textContent = "";
+    // the same points every time: a small seeded generator, not Math.random
+    var seed = 7;
+    var rnd = function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    // two arms, wound loosely out from the middle, and a little dust off them
+    for (var i = 0; i < 150; i++) {
+      var arm = i % 2, t = Math.pow(rnd(), 0.7);
+      var a = arm * Math.PI + t * 3.4 + (rnd() - 0.5) * 0.9;
+      var d = 0.12 + t * 1.05;
+      var x = cx + Math.cos(a) * RX * d + (rnd() - 0.5) * 30;
+      var y = cy + Math.sin(a) * RY * d * 0.8 + (rnd() - 0.5) * 24;
+      if (x < 0 || y < 0 || x > w || y > h) continue;
+      s.appendChild(svg("circle", "star", { cx: x.toFixed(1), cy: y.toFixed(1),
+        r: (0.5 + rnd() * 1.1).toFixed(2), opacity: (0.12 + (1 - t) * 0.4 * rnd()).toFixed(2) }));
+    }
+    // orbits: each its own size and tilt, the outer ones fainter, some broken
+    [[0.34, -14, 0.5, ""], [0.58, 9, 0.38, "2 6"], [0.8, -5, 0.3, ""], [1.0, 12, 0.22, "1 5"],
+     [1.18, -9, 0.14, ""]].forEach(function (o) {
+      s.appendChild(svg("ellipse", "orb", { cx: cx, cy: cy, rx: (RX * o[0]).toFixed(1),
+        ry: (RY * o[0] * 0.86).toFixed(1), opacity: o[2], "stroke-dasharray": o[3],
+        transform: "rotate(" + o[1] + " " + cx + " " + cy + ")" }));
+    });
+    // the edges are their own layer, drawn again as the nodes move
+    s.appendChild(svg("g", "edges", {}));
+  }
+
+  // ── the boxes as a graph: each a node weighted by how much it holds, on a
+  // spring to its place (round Willow, or round the box it is a part of),
+  // the nodes pushing each other apart, the whole drifting slowly round.
+  // Drag one: the others make room; let go: it stays where you put it.
+  var nodes = {}; // key -> {x, y, vx, vy, m, el, parent, a, held, drag}
+  var world = null, running = false, spin = 0, last = 0;
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function keyOf(s) { return s.dataset.node || s.dataset.folder; }
+  function weigh(s) { return 1 + Math.log(1 + (parseInt(s.dataset.weight || "0", 10) || 0)) / 2.2; }
+
+  function graph(cx, cy, RX, RY) {
+    world = { cx: cx, cy: cy, RX: RX, RY: RY };
+    var sats = $$(".sat", room), live = {};
+    var tops = sats.filter(function (s) { return !s.dataset.parent; });
+    tops.forEach(function (s, i) {
+      var k = keyOf(s), a = -Math.PI / 2 + i * (2 * Math.PI / tops.length) + Math.PI / tops.length;
+      var n = nodes[k] || (nodes[k] = { x: cx + RX * Math.cos(a), y: cy + RY * Math.sin(a), vx: 0, vy: 0 });
+      n.el = s; n.m = weigh(s); n.parent = null; n.a = a; live[k] = n;
+      s.style.fontSize = (0.78 + (n.m - 1) * 0.12).toFixed(2) + "rem";
+    });
+    var kids = {};
+    sats.forEach(function (s) {
+      var p = s.dataset.parent;
+      if (!p || !nodes[p]) return;
+      var k = keyOf(s), j = (kids[p] = (kids[p] || 0) + 1);
+      var n = nodes[k] || (nodes[k] = { x: nodes[p].x + 30 * Math.cos(j), y: nodes[p].y + 30 * Math.sin(j), vx: 0, vy: 0 });
+      n.el = s; n.m = weigh(s) * 0.7; n.parent = p; n.j = j - 1; live[k] = n;
+    });
+    names(kids).forEach(function (p) { nodes[p].kids = kids[p]; });
+    names(nodes).forEach(function (k) { if (!live[k]) delete nodes[k]; });
+    if (!running) { running = true; last = 0; requestAnimationFrame(step); }
+  }
+
+  // where a node would rest: its own place on the orbit, turning slowly, or
+  // where the person put it; a part, a little way out from its box
+  function rest(n) {
+    var w = world;
+    if (!n.parent) {
+      var a = (n.held ? n.held.a : n.a) + spin, d = n.held ? n.held.d : 1;
+      return { x: w.cx + w.RX * d * Math.cos(a), y: w.cy + w.RY * d * Math.sin(a) };
+    }
+    var p = nodes[n.parent];
+    if (n.held) return { x: p.x + n.held.dx, y: p.y + n.held.dy };
+    var out = Math.atan2(p.y - w.cy, p.x - w.cx);
+    var b = out + (n.j - ((p.kids || 1) - 1) / 2) * 0.75, len = 62 + 10 * n.m;
+    return { x: p.x + len * Math.cos(b), y: p.y + len * Math.sin(b) };
+  }
+
+  // let go somewhere: that is its place now, turning with the rest
+  function hold(n) {
+    var w = world;
+    if (!w) return;
+    if (n.parent && nodes[n.parent]) {
+      n.held = { dx: n.x - nodes[n.parent].x, dy: n.y - nodes[n.parent].y };
+      return;
+    }
+    var ux = (n.x - w.cx) / w.RX, uy = (n.y - w.cy) / w.RY;
+    n.held = { a: Math.atan2(uy, ux) - spin, d: Math.max(0.45, Math.min(1.15, Math.hypot(ux, uy))) };
+  }
+
+  function step(t) {
+    if (size !== "room" || document.hidden || !world) { running = false; return; }
+    var dt = last ? Math.min(48, t - last) : 16;
+    last = t;
+    if (!still) spin += dt * 0.000012; // once round in about nine minutes
+    var w = world, list = names(nodes).map(function (k) { return nodes[k]; });
+    list.forEach(function (n) {
+      if (n.drag) return;
+      var r = rest(n), fx = (r.x - n.x) * 0.02, fy = (r.y - n.y) * 0.02;
+      list.forEach(function (o) { // the others push it away, harder close to
+        if (o === n) return;
+        var dx = n.x - o.x, dy = n.y - o.y, d = Math.hypot(dx, dy) || 1;
+        var reach = 70 + 14 * (n.m + o.m);
+        if (d < reach) { var f = (reach - d) / d * 0.06 * o.m; fx += dx * f; fy += dy * f; }
+      });
+      var cx = n.x - w.cx, cy = n.y - w.cy, dc = Math.hypot(cx, cy) || 1; // and Willow, and her ask
+      if (dc < 190) { fx += cx / dc * (190 - dc) * 0.05; fy += cy / dc * (190 - dc) * 0.05; }
+      n.vx = (n.vx + fx / n.m) * 0.8;
+      n.vy = (n.vy + fy / n.m) * 0.8;
+      n.x += n.vx; n.y += n.vy;
+    });
+    var W = room.clientWidth, H = room.clientHeight;
+    list.forEach(function (n) {
+      var e = n.el, ew = e.offsetWidth, eh = e.offsetHeight;
+      n.x = Math.max(ew / 2 + 8, Math.min(W - ew / 2 - 40, n.x));
+      n.y = Math.max(eh / 2 + 56, Math.min(H - eh / 2 - 8, n.y));
+      e.style.left = (n.x - ew / 2).toFixed(1) + "px";
+      e.style.top = (n.y - eh / 2).toFixed(1) + "px";
+    });
+    edges(list);
+    requestAnimationFrame(step);
+  }
+
+  // a hairline from Willow to each box, from a box to each of its parts
+  function edges(list) {
+    var g = $("#orbit .edges");
+    if (!g) return;
+    g.textContent = "";
+    list.forEach(function (n) {
+      var p = n.parent ? nodes[n.parent] : null;
+      var fx = p ? p.x : world.cx, fy = p ? p.y : world.cy;
+      var box = n.el.classList.contains("boxsat"), here = n.el.classList.contains("here");
+      g.appendChild(svg("line", "edge" + (box ? " box" : "") + (here ? " here" : "") + (p ? " part" : ""),
+        { x1: fx.toFixed(1), y1: fy.toFixed(1), x2: n.x.toFixed(1), y2: n.y.toFixed(1) }));
+      g.appendChild(svg("circle", "node" + (box ? " box" : ""),
+        { cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: (2 + n.m).toFixed(1) }));
+    });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && size === "room" && !running && world) { running = true; last = 0; requestAnimationFrame(step); }
+  });
+
   function layout() {
     if (!room) return;
     var w = room.clientWidth, hh = room.clientHeight, cx = w / 2, cy = hh / 2;
@@ -824,14 +1042,10 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     if (size !== "room") return;
     var r = 74, RX = w * 0.46, RY = hh * 0.44, rx = Math.min(w * 0.3, 440), ry = hh * 0.3;
     place($("#core"), cx - r, cy - r - 10, r * 2, r * 2);
-    place($("#orbit"), cx - RX, cy - RY, RX * 2, RY * 2);
     var ask = $("form.ask", room);
     if (ask) place(ask, cx - 180, cy + r + 4, 360, 40);
-    var sats = $$(".sat", room);
-    sats.forEach(function (s, i) {
-      var a = -Math.PI / 2 + i * (2 * Math.PI / sats.length) + Math.PI / sats.length;
-      place(s, cx + RX * Math.cos(a) - s.offsetWidth / 2, cy + RY * Math.sin(a) - s.offsetHeight / 2);
-    });
+    sky(w, hh, cx, cy - 10, RX, RY);
+    graph(cx, cy - 10, RX, RY);
     var taken = [];
     cards.forEach(function (c) {
       if (c.aside) {
@@ -1912,7 +2126,19 @@ def stage(box: Path, home: str, asked: str = "") -> str:
     """The ring and its headline, the box to ask your own files, and your
     projects around them (mockup 10's orbit, laid out by the page's script;
     without it, a row)."""
+    # the boxes the person set up come first: what they made to work from
     chips = "".join(
+        f'<li class="project box" data-box="{esc(name)}" '
+        f'data-files="{sum(b["files"] for b in g if not b["part"]) or sum(b["files"] for b in g)}" '
+        f'data-parts="{esc("|".join(b["part"] + ":" + str(b["files"]) for b in g if b["part"]))}" '
+        f'title="{esc(name)}: '
+        + esc(f"your box{' and its ' + str(len(g) - 1) + ' part' + 's' * (len(g) != 2) if len(g) > 1 else ''}")
+        + (f", {sum(b['waits'] or 0 for b in g)} waiting on your seal"
+           if any(b["waits"] for b in g) else "")
+        + f'"><a href="/box?p={urllib.parse.quote(name, safe="")}">{esc(name)}</a></li>'
+        for name, g in your_boxes(box).items()
+    )  # fmt: skip
+    chips += "".join(
         f'<li class="project{" lit" * p["lit"]}" data-folder="{esc(p["for"])}" '
         f'title="{esc(p["for"])}: '
         + ("an assistant can read your files here now" if p["lit"]
@@ -1928,7 +2154,7 @@ def stage(box: Path, home: str, asked: str = "") -> str:
         '<input type="search" name="q" autocomplete="off" '
         'aria-label="Ask your files" placeholder="Ask your files…" '
         f'value="{esc(asked)}"><button type="submit">Ask</button></form>'
-        f"</div>{orbit}</section>"
+        f'</div>{orbit}<svg class="sky" aria-hidden="true"></svg></section>'
     )
 
 
@@ -2094,6 +2320,61 @@ def project_page(
     return shell(box, token, "/project", parts, head)
 
 
+def your_boxes(box: Path) -> dict:
+    """The person's boxes, by project, in the order they listed: each
+    project's own box first, then its parts."""
+    out: dict = {}
+    for b in runtime.call(box, "boxes", door="page").get("boxes", []):
+        out.setdefault(b["project"], []).append(b)
+    return out
+
+
+def box_page(box: Path, token: str, name: str) -> str:
+    """One project of the person's boxes: each box, its own and its parts,
+    with the folders it reads and how many files they hold, the stacks
+    beside it, and how many things wait on their seal there."""
+    group = your_boxes(box).get(name)
+    if not group:
+        parts = ['<section class="card"><p>That isn’t one of your boxes. The boxes '
+                 "you work from are the ones listed in boxes.txt beside your "
+                 "record.</p></section>"]  # fmt: skip
+        return shell(box, token, "/box", parts, f"<h1>{esc(name)}</h1>")
+    parts, files, waits = [], 0, 0
+    for b in group:
+        files += b["files"]
+        waits += b["waits"] or 0
+        reads = "".join(
+            f"<li><b>{esc(k)}</b> <span class='soft'>{esc(v)}</span></li>"
+            for k, v in b["reads"].items()
+        )
+        n = f"{'more than ' if b['more'] else ''}{b['files']}"
+        stacks = (f"Its stack{'s' * (len(b['stacks']) != 1)}: "
+                  f"{esc(', '.join(b['stacks']))}." if b["stacks"]
+                  else "No stack beside it yet.")  # fmt: skip
+        owed = ("Its record can’t be read right now." if b["waits"] is None
+                else f"{b['waits']} wait{'s' * (b['waits'] == 1)} on your seal there."
+                if b["waits"] else "Nothing waits on your seal there.")  # fmt: skip
+        parts.append(
+            f'<section class="card boxcard"><p class="kind">'
+            f"{'A part of ' + esc(name) if b['part'] else 'The box'}</p>"
+            f"<h2>{esc(b['part'] or name)}</h2>"
+            f"<p>It reads {esc(n)} file{'s' * (n != '1')} from:</p>"
+            f'<ul class="plain">{reads}</ul>'
+            f'<p class="soft">{stacks} {owed}</p></section>'
+        )
+    kids = len(group) - 1
+    said = [f"{kids} part{'s' * (kids != 1)}" if kids else "one box",
+            f"{files} file{'s' * (files != 1)}"]  # fmt: skip
+    if waits:
+        said.insert(0, f"{waits} waiting on your seal")
+    line = "; ".join(said)
+    head = (
+        f'<div class="projecthead"><h1>{esc(name)}</h1>'
+        f'<p class="says">{esc(line[:1].upper() + line[1:])}.</p></div>'
+    )
+    return shell(box, token, "/box", parts, head)
+
+
 def shelf_page(box: Path, token: str, folder: str, name: str) -> str:
     """One thing off a project's shelf: what an assistant wrote there, shown
     as it is and said to be the assistant's, not the person's files."""
@@ -2233,7 +2514,8 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
     """Any page, whole: Home, the Workshop and the strip to go to, and a way
     to stop; on a Workshop page, its pages too. Then the page's name (or
     Home's own head), what it holds, and whose record it is."""
-    titles = {"/": "Home", "/project": "Project", "/coming": "Coming up", **WORKSHOP}
+    titles = {"/": "Home", "/project": "Project", "/box": "Box", "/coming": "Coming up",
+              **WORKSHOP}  # fmt: skip
     top = [("/", "Home"), ("/status", "Workshop"), ("/strip", "Strip")]
     here = "/status" if at in WORKSHOP else at
     nav = " · ".join(
@@ -2567,6 +2849,12 @@ def handler(box: Path, secret: str):
                 if self.wants_json():
                     return self.json(200, {"html": coming_card(box)})
                 return self.say(200, shell(box, secret, "/coming", [coming_card(box)]))
+            if url.path == "/box":  # one of the person's boxes, with its parts
+                self.server.last = time.monotonic()
+                name = query.get("p", [""])[0]
+                if not name:
+                    return self.say(404, "404\n", "text/plain")
+                return self.say(200, box_page(box, secret, name))
             if url.path in ("/project", "/shelf"):
                 self.server.last = time.monotonic()
                 folder = query.get("f", [""])[0]

@@ -3715,6 +3715,77 @@ def grant_ask(box: Path, where, session) -> dict:
             **({"offer": offer} if offer else {})}  # fmt: skip
 
 
+# ── the person's boxes: what they set up to work from ───────────────────────
+#: how many files of a box's folders are counted, at most, so a box over a
+#: whole disk is said as "more than" rather than walked to its end
+BOX_FILES_MOST = 20_000
+
+
+def person_boxes(box: Path) -> list[Path]:
+    """The boxes the person listed in boxes.txt beside this one, one a line
+    (a # starts a note), each a folder the kernel made. Theirs to write: a
+    model's door has no verb for it, and the guard keeps a tool's hands off
+    what is kept beside the box."""
+    f = state(box) / "boxes.txt"
+    try:
+        lines = f.read_text(encoding="utf-8").splitlines() if f.is_file() else []
+    except (OSError, UnicodeDecodeError):
+        return []
+    out = []
+    for ln in lines:
+        ln = ln.split("#", 1)[0].strip()
+        p = Path(os.path.expanduser(ln)) if ln else None
+        if p is not None and p.is_absolute() and (p / "kernel.json").is_file():
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def box_said(b: Path) -> dict:
+    """One box as the person sees it: its name, the project it is part of,
+    the folders it reads and how many files they hold, the stacks beside it,
+    and how many things wait on their seal there. Nothing in it is read but
+    its own settings, its folders' names, and what Willow says waits."""
+    try:
+        made = json.loads((b / "kernel.json").read_text())
+    except (OSError, ValueError):
+        made = {}
+    reads = dict(made.get("sources") or {}) if isinstance(made, dict) else {}
+    if not reads and isinstance(made, dict) and made.get("pile"):
+        reads = {"pile": made["pile"]}
+    here = b.parent if b.name == "box" else b
+    part = ""
+    if here.parent.name == "parts":
+        project, part = here.parent.parent.name, here.name
+    else:
+        project = here.name
+    files, more = 0, False
+    for folder in reads.values():
+        for _, _, names in os.walk(str(folder)):
+            files += len(names)
+            if files > BOX_FILES_MOST:
+                more = True
+                break
+        if more:
+            break
+    run = willow(SEALS_WAITING, "--box", str(b))
+    waits = (sum(1 for ln in run.stdout.splitlines() if ln.startswith("waiting on your seal:"))
+             if run.returncode != 2 else None)  # fmt: skip
+    return {"box": str(b), "project": project, "part": part,
+            "reads": {str(k): str(v) for k, v in reads.items()},
+            "files": min(files, BOX_FILES_MOST), "more": more,
+            "stacks": sorted(f.name for f in here.glob("*.md")),
+            "waits": waits}  # fmt: skip
+
+
+def boxes_listed(box: Path) -> dict:
+    """For the person: each box they listed, said as box_said says it, a
+    project's own box before its parts."""
+    out = [box_said(b) for b in person_boxes(box)]
+    out.sort(key=lambda d: (d["project"], d["part"] != "", d["part"]))
+    return {"state": "listed" if out else "empty", "boxes": out}
+
+
 # ── the ladder: asked once, answered; twice, noticed; three times, offered ──
 # willow-bot's repetition ladder, and Willow's asked-again, on the person's
 # yeses (the owner's ruling, 2026-12-01: "the parts where the system learns
@@ -5372,6 +5443,8 @@ VERBS = {
         "skill_add": lambda box, arg, **kw: skill_add(box, arg),
         "skills": lambda box, arg, **kw: skills_listed(box),
         "grants": lambda box, arg, **kw: grants_listed(box),
+        # the boxes they set up to work from, as they listed them
+        "boxes": lambda box, arg, **kw: boxes_listed(box),
         # sharing with another person: the identity, whom to send to, and
         # every send, receive and forward are the person's own
         # files to hand on: one matter in date order, and a feed of what

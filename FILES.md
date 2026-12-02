@@ -21,6 +21,7 @@ model-context-provider/
 ├── seal_prompt.py                          one question in a desktop dialog: the person's yes to a session
 ├── seal_helper.py                          the keyholder's helper: it seals when it hears the person's word
 ├── set_up.py                               checks Willow, the record and the words, and prints what to paste into a client
+├── demo.py                                 a demo person from Willow's demos, with the boxes they set up, to try it on
 ├── hosts.py                                the assistants that take an MCP server, and where each keeps its settings
 ├── check.py                                the check a change is held to: the pin, lint, format and the tests
 ├── bench.py                                how long a question takes, timed and compared as pyperformance does
@@ -131,7 +132,8 @@ model-context-provider/
 │   ├── test_waiting.py                     what waits on the person, said so they know what it is
 │   ├── test_willow_pin.py                  Willow held to its pin, by every file of what runs
 │   ├── test_withhold.py                    names, numbers and addresses kept out of a page
-│   └── test_words.py                       a box made with the person's own words
+│   ├── test_words.py                       a box made with the person's own words
+│   └── test_your_boxes.py                  the boxes the person set up, on Home as projects with parts; the demo person
 └── .github/                                GitHub's copies of the check: a second opinion, never the gate
     ├── dependabot.yml                      keeps the workflow's actions current
     ├── pull_request_template.md            what a pull request should say

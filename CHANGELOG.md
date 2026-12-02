@@ -4,6 +4,21 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your boxes come first, as a graph.** List the boxes you set up to
+  work from in `boxes.txt` beside your record, one a line, and Home puts
+  them round Willow ahead of the folders an assistant asked from: each
+  weighted by how much it holds, a project's parts hanging off it on
+  lines of their own. They drift slowly round her, held by springs and
+  making room for each other; drag one and it stays where you put it,
+  drop it on Willow for its card, Go in for each box, its folders, its
+  stacks and what waits there. The room's sky is drawn in light lines:
+  orbits at several tilts, an edge to each box, a scatter of points.
+  Without the script, each box is a link. Nothing drifts where motion is
+  turned down.
+- **A demo person to try it on.** `python demo.py --to DIR` makes one of
+  Willow's demo people (Teodora, a bookkeeper) in DIR, with her files,
+  her record and her seven boxes, sealed with a throwaway key, so the
+  page can be tried without your own files in it.
 - **It asks less once you keep saying yes.** The third time you allow a
   session in the same project, and every third time after, its card also
   offers **Allow from now on**. One click (and your word, where your key

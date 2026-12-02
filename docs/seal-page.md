@@ -9,6 +9,20 @@ The page where you read what waits and seal or decline it. Part of the [README](
 It prints a link and opens it in your browser, on **Home**: what a person
 comes to check, first.
 
+To try it on someone else's files first, `python demo.py --to DIR` makes
+one of Willow's demo people there, with their boxes and a throwaway key,
+and prints the line to start the page on them.
+
+- **Your boxes**, round Willow, ahead of the folders an assistant asked
+  from: the ones listed in `boxes.txt` beside your record (`BOX.runtime/`),
+  one box folder a line, `#` for a note. Each is weighted by how many
+  files it reads; a box under `PROJECT/parts/PART/` hangs off its
+  project's box. Click one, or drag it onto Willow, for its card; **Go
+  in** for `/box?p=PROJECT`: each box, the folders it reads, the stacks
+  beside it and how many things wait on your seal there. Drag a box
+  anywhere else and it stays there. The list is yours: a model's door has
+  no verb for it.
+
 - **Whether anything needs you**, before a word is read: a ring at the top,
   calm and green when nothing does ("Nothing needs you."), full and
   catkin-coloured with the count when something waits ("1 thing needs
