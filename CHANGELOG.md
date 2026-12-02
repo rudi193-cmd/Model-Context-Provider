@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Home opens as mockup 10's room.** Willow at the centre with her ring,
+  your projects on the orbit, and the page's cards out in the air round
+  her, small until pulled apart: drag one, flick one you only read to the
+  edge, double-click to open it. Three sizes, Room, List and Strip (1, 2,
+  3). A card that waits on you shows only Allow and Not now until opened;
+  Decline is inside. The list is what a phone gets, and the page without
+  its script.
 - **Home is a workspace.** Your projects sit round the ring, each lit
   while an assistant can read your files there. Under the ring, Ask your
   files answers your own question by code, each passage by file and line,

@@ -29,18 +29,29 @@ left 2026-12-01 15:10") for a small window left open. It looks again each
 minute by itself, with a refresh rather than a script, and has no buttons;
 a click on it opens Home.
 
-Home is the workspace, from mockup 11 (Willow's workspace drafts,
-2026-11-15), made for a person who isn't a developer. Round the ring are
-**your projects**, each folder a session asked from, lit while an assistant
-can read your files there; click one that is lit to find its Stop. Under
-the ring is **Ask your files**: your own question, answered by code from
-your files, each passage by file and line, with no model asked (the
+Home is the workspace, from mockups 10 and 11 (Willow's workspace drafts,
+2026-11-13 and 15), made for a person who isn't a developer. With the
+page's script it opens as **the room**: Willow at the centre, her ring
+filling with what needs you, your projects on the orbit round her (each
+folder a session asked from, lit while an assistant can read your files
+there; click a lit one to find its Stop), and the page's own cards out in
+the air round her, small. A card that waits on you shows its plain line
+and **Allow** and **Not now**; double-click it, or its **open**, to pull it
+apart: the passages, **Decline**, and exactly what you'd be sealing. Drag a
+card where you like and it stays there; flick a card you only read to the
+right edge to set it aside, and click its spine to bring it back. A card
+that waits on you is never set aside that way: Not now is yours to say.
+Under Willow is **Ask your files**: your own question, answered by code
+from your files, each passage by file and line, with no model asked (the
 runtime's `ask`, which only your own door has, and which leaves what a
-model's door last read as it was). An answer comes up as a card in the
-air; up to five stay, and a card you only read can be **set aside** to the
-edge of the page and brought back. A click on Allow, Decline or Not now is
-answered where you clicked, and Home looks again by itself when something
-changes. Keys: `/` to ask, `1` Home, `2` Workshop, `3` Strip.
+model's door last read as it was). Its answer comes out of Willow as a
+card. A click is answered where you made it, and the room looks again by
+itself when something changes.
+
+Three sizes, as Sonique's player folds: **Room**, **List** (the page as it
+reads without the script, and what a phone gets) and **Strip** (one line at
+the bottom). Keys: `1`, `2`, `3`; `/` to ask; `Esc` closes what is pulled
+apart; a double-click on Willow folds to the next size.
 
 All of it works without the page's script too, as plain pages and forms;
 the script only lays it out and answers in place.

@@ -199,7 +199,7 @@ footer { margin-top: 2.5rem; }
 /* the strip: one line, for a small window left open (mockup 10's Strip) */
 body.strip { padding: .6rem 1rem; }
 .strip p { margin: 0; max-width: none; }
-/* the workspace: the ask box and the projects, round the ring */
+/* the workspace, without its script: the ask box and the projects in a row */
 .stage .core { display: flex; flex-direction: column; gap: .75rem; }
 .stage .home { margin: 0; }
 form.ask { display: flex; gap: .5rem; max-width: 34rem; }
@@ -209,69 +209,163 @@ form.ask input { flex: 1; min-width: 0; font: inherit; padding: .45rem .9rem;
 form.ask button { border-radius: 1.2rem; }
 ul.orbit { list-style: none; padding: 0; margin: 1rem 0 1.5rem; display: flex;
   flex-wrap: wrap; gap: .5rem; }
-li.project { padding: .25rem .8rem; border: 1px solid var(--line);
-  border-radius: 1rem; background: var(--card); font-size: .9rem;
+li.project, .sat { padding: .25rem .8rem; border: 1px solid var(--line);
+  border-radius: 1rem; background: var(--card); font: inherit; font-size: .85rem;
   color: var(--soft); cursor: pointer; white-space: nowrap; }
-li.project::before { content: ""; display: inline-block; width: .5rem;
-  height: .5rem; border-radius: 50%; background: var(--line);
+li.project::before, .sat::before { content: ""; display: inline-block;
+  width: .5rem; height: .5rem; border-radius: 50%; background: var(--line);
   margin-right: .45rem; vertical-align: middle; }
-li.project.lit { color: var(--ink); border-color: var(--go); }
-li.project.lit::before { background: var(--go); }
-.js .stage { position: relative; }
-.stage.orbiting { min-height: 26rem; margin-bottom: 1.5rem; }
-.stage.orbiting::before { content: ""; position: absolute; inset: 1.4rem 100px;
-  border: 1px dashed var(--line); border-radius: 50%; pointer-events: none; }
-.stage.orbiting .core { position: absolute; left: 50%; top: 50%;
-  transform: translate(-50%, -50%); align-items: center; text-align: center;
-  width: min(34rem, 56%); }
-.stage.orbiting .home { flex-direction: column; gap: .6rem; }
-.stage.orbiting form.ask { width: 100%; }
-.stage.orbiting ul.orbit { margin: 0; }
-.stage.orbiting li.project { position: absolute; }
+li.project.lit, .sat.here { color: var(--ink); border-color: var(--go); }
+li.project.lit::before, .sat.here::before { background: var(--go); }
 .card.answer { border-left: .25rem solid var(--go); }
-button.aside { float: right; font-size: .8rem; padding: .15rem .6rem;
-  color: var(--soft); margin: 0 0 .5rem .5rem; }
-#edge { position: fixed; right: 0; top: 25%; display: flex;
-  flex-direction: column; gap: .4rem; z-index: 5; }
-.spine { writing-mode: vertical-rl; font-size: .75rem; padding: .7rem .3rem;
-  border-radius: .35rem 0 0 .35rem; max-height: 12rem; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-#toast { position: fixed; left: 50%; bottom: 1.25rem;
-  transform: translateX(-50%); background: var(--ink); color: var(--paper);
-  padding: .6rem 1.1rem; border-radius: .5rem; max-width: min(40rem, 90vw);
-  opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; }
-#toast.show { opacity: 1; }
-#toast.refused { background: var(--no); }
+.flash { outline: 2px solid var(--catkin); outline-offset: 4px; }
 .card.pending { opacity: .8; }
 p.pending { color: var(--soft); font-style: italic; }
-.flash { outline: 2px solid var(--catkin); outline-offset: 4px; }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+#toast { position: fixed; left: 50%; bottom: 3.2rem; transform: translateX(-50%);
+  background: var(--ink); color: var(--paper); padding: .55rem 1.1rem;
+  border-radius: 1rem; max-width: min(40rem, 90vw); font-size: .9rem; opacity: 0;
+  transition: opacity .25s; pointer-events: none; z-index: 90; }
+#toast.show { opacity: .94; }
+#toast.refused { background: var(--no); }
+/* the room: mockup 10, with the page's script. Willow at the centre, the
+   cards out in the air round her, the projects on the orbit */
+body.roomy.size-room, body.roomy.size-strip { overflow: hidden; }
+body.roomy.size-room main, body.roomy.size-room footer,
+body.roomy.size-strip main, body.roomy.size-strip footer { display: none; }
+body.roomy:not(.size-room) #room { display: none; }
+body.roomy nav.top { position: relative; z-index: 70; }
+body.roomy.size-room nav.top, body.roomy.size-strip nav.top { position: fixed;
+  top: 0; left: 0; right: 0; padding: .8rem clamp(1rem, 4vw, 4rem); margin: 0; }
+#room { position: fixed; inset: 0; overflow: hidden; z-index: 1;
+  background: radial-gradient(circle at 50% 46%, var(--card) 0, transparent 36%),
+  var(--paper); }
+#orbit { position: absolute; border: 1px dashed var(--line); border-radius: 50%;
+  pointer-events: none; }
+#core { --wait: 0deg; position: absolute; z-index: 5; border-radius: 50%; display: grid;
+  place-items: center; text-align: center; cursor: default;
+  background: radial-gradient(circle at 38% 34%, var(--card), var(--paper) 75%);
+  box-shadow: 0 0 0 1px var(--line), 0 0 40px -12px var(--go); }
+#core .halo { position: absolute; inset: -9px; border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(var(--catkin) 0 var(--wait), transparent var(--wait) 100%);
+  -webkit-mask: radial-gradient(circle, transparent calc(50% - 5px), #000 calc(50% - 4px));
+  mask: radial-gradient(circle, transparent calc(50% - 5px), #000 calc(50% - 4px)); }
+#core.calm .halo { background: var(--go); opacity: .45; }
+#core .tree { font: 11px/1.05 ui-monospace, Menlo, Consolas, monospace;
+  color: var(--go); white-space: pre; margin-bottom: 4px; }
+#core .count { font-size: 1.5rem; font-weight: bold; line-height: 1.1; }
+#core.calm .count { display: none; }
+#core .sub { font-size: .75rem; color: var(--soft); }
+#room form.ask { position: absolute; z-index: 40; max-width: none; margin: 0; }
+.sat { position: absolute; z-index: 3; transition: left .52s, top .52s; }
+#room .card.air { position: absolute; z-index: 10; width: 300px; margin: 0;
+  padding: .55rem .8rem .7rem; font-size: .9rem; cursor: grab;
+  touch-action: none; max-height: 72vh; overflow: auto;
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .35);
+  transition: left .52s, top .52s, opacity .52s, transform .52s, width .3s; }
+#room .card.air.open { width: 460px; z-index: 20; }
+#room .card.air.drag { transition: none; cursor: grabbing; z-index: 60;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .45); }
+#room .air:not(.open) > :where(:not(.cardbar, .kind, h2, .says, .acts, .pending, .lead)) { display: none; }
+#room .air:not(.open) .acts form:has(button.decline) { display: none; }
+#room .air.k-lately:not(.open) > ul.plain { display: block; }
+#room .air.k-lately:not(.open) ul.plain li:nth-child(n+3) { display: none; }
+#room .air:not(.open) blockquote.lead { max-height: 4.5em; overflow: hidden; }
+#room .air h2 { font-size: 1rem; }
+#room .air .says { font-size: .85rem; margin-top: .35rem; }
+#room .air .acts { margin-top: .5rem; padding-top: .5rem; gap: .5rem; }
+#room .air button { padding: .25rem .7rem; font-size: .85rem; }
+#room .air ul.plain li { padding: .3rem 0; font-size: .85rem; }
+#room .air.k-waits { border-left: .25rem solid var(--catkin); }
+#room .air.k-answer, #room .air.k-reading { border-left: .25rem solid var(--go); }
+#room .air.k-lately { border-left: .25rem solid var(--line); }
+.cardbar { float: right; display: flex; gap: .2rem; margin: -.15rem -.35rem .2rem .5rem; }
+#room .cardbar button { border: 0; background: none; color: var(--soft);
+  font-size: .75rem; padding: .1rem .3rem; cursor: pointer; }
+#room .cardbar button:hover { color: var(--ink); text-decoration: underline; }
+#aside { position: absolute; right: 0; top: 80px; bottom: 80px; width: 30px;
+  display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 8; }
+.spine { writing-mode: vertical-rl; transform: rotate(180deg); font: inherit;
+  font-size: .72rem; color: var(--soft); background: var(--card);
+  border: 1px solid var(--line); border-right: 0; border-radius: 6px 0 0 6px;
+  padding: .6rem .25rem; max-height: 10rem; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.spine:hover { color: var(--ink); }
+#sizes { position: fixed; top: .8rem; left: 50%; transform: translateX(-50%);
+  z-index: 75; display: flex; gap: 2px; background: var(--paper);
+  border: 1px solid var(--line); border-radius: 1rem; padding: 2px; }
+#sizes button { font: inherit; font-size: .8rem; border: 0; background: none;
+  color: var(--soft); padding: .2rem .8rem; border-radius: .8rem; cursor: pointer; }
+#sizes button.on { background: var(--card); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line); }
+#stripbar { position: fixed; left: 0; right: 0; bottom: 0; height: 2.5rem;
+  display: flex; align-items: center; gap: 1rem; padding: 0 1.25rem;
+  background: var(--card); border-top: 1px solid var(--line); font-size: .9rem;
+  transform: translateY(100%); transition: transform .52s; cursor: pointer; z-index: 65; }
+body.size-strip #stripbar { transform: none; }
+body.roomy.size-strip::after { content: "Folded to the strip below: click it, or press 1.";
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  color: var(--soft); font-size: .9rem; }
+#stripbar .sep { color: var(--soft); }
+#stripbar .go { margin-left: auto; color: var(--soft); font-size: .8rem; }
+#where { position: fixed; left: clamp(1rem, 4vw, 4rem); bottom: .8rem;
+  font-size: .75rem; color: var(--soft); max-width: min(34%, 26rem); z-index: 7; }
+body:not(.size-room) #where { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  #room .card.air, .sat, #stripbar, #toast { transition: none; } }
 """
 
 #: the page's own script, served as /app.js and nothing else: the CSP lets no
 #: other script run, inline or from anywhere else
-APP_JS = r"""// app.js: the workspace's own script, and the only one the page runs. It
-// lays Home out (your projects on their orbit, round the ring), answers in
-// place (a click, a question of your own files), looks again when something
-// changes, and gives keys. Words from your files are only ever written as
-// text, or as the page's own escaped HTML; nothing here can seal: a click
-// on Allow goes to the page's own form, and your word, where it is asked,
-// is asked in your desktop's own dialog.
+APP_JS = r"""// app.js: the workspace's own script, and the only one the page runs.
+// Mockup 10's room (2026-11-13: Jarvis and Sonique), over the real page:
+// Willow at the centre with the ring of what needs you, your projects on
+// the orbit, and the page's own cards out in the air round her: small
+// until you pull one apart, dragged where you like, a card you only read
+// flicked to the edge. Three sizes: the room, the list (the page as it is
+// without this script) and the strip. Words from your files are only ever
+// the page's own escaped HTML or text; nothing here can seal: a click on
+// Allow is the page's own form, and your word, where it is asked, is asked
+// in your desktop's own dialog.
 "use strict";
 (function () {
-  var AIR = 5; // cards in the air; a sixth sends the oldest to the edge
+  var AIR = 5; // cards you only read, in the air at once; never counts one that waits on you
+  var ANG = [-150, -30, 30, 150, -90, -120, -60, 120, 60];
+  var SIZES = ["room", "list", "strip"];
   var busy = 0;
   var seen = "";
-  var aside = {};
+  var size = "room";
+  var cards = []; // {slot, el, waits, aside, ws}
+  var placed = {}; // slot -> {x, y}, where you left a card
+  var asideSlots = {};
+  var room;
 
   function $(s, el) { return (el || document).querySelector(s); }
   function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
   document.documentElement.classList.add("js");
+  try {
+    size = SIZES.indexOf(sessionStorage.getItem("size")) >= 0 ? sessionStorage.getItem("size") : "room";
+    placed = JSON.parse(sessionStorage.getItem("placed") || "{}");
+    asideSlots = JSON.parse(sessionStorage.getItem("aside") || "{}");
+  } catch (e) { /* a private window keeps nothing: the room opens as new */ }
+  function keep() {
+    try {
+      sessionStorage.setItem("size", size);
+      sessionStorage.setItem("placed", JSON.stringify(placed));
+      sessionStorage.setItem("aside", JSON.stringify(asideSlots));
+    } catch (e) { /* nothing kept */ }
+  }
 
   function toast(text, refused) {
     var t = $("#toast");
     if (!t) {
-      t = document.createElement("div");
+      t = el("div");
       t.id = "toast";
       t.setAttribute("role", "status");
       document.body.appendChild(t);
@@ -279,113 +373,318 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     t.textContent = text;
     t.className = refused ? "show refused" : "show";
     clearTimeout(toast.t);
-    toast.t = setTimeout(function () { t.className = t.className.replace("show", ""); }, 7000);
+    toast.t = setTimeout(function () { t.className = t.className.replace("show", ""); }, 6000);
   }
 
-  function edge() {
-    var e = $("#edge");
-    if (!e) {
-      e = document.createElement("aside");
-      e.id = "edge";
-      e.setAttribute("aria-label", "Set aside");
-      document.body.appendChild(e);
-    }
-    return e;
-  }
-
+  // ── which card is which, so a card keeps its place when the page looks again
   function slotOf(card) {
-    if (card.dataset.slot) return card.dataset.slot;
-    var h = $("h2", card) || $(".kind", card);
-    return (card.classList.contains("answer") ? "ask:" : "card:") + (h ? h.textContent : "");
+    if (card.classList.contains("needs")) {
+      var s = $('input[name="subject"]', card);
+      return "seal:" + (s ? s.value : "");
+    }
+    if (card.classList.contains("answer")) return "ask:" + ($("h2", card) || {}).textContent;
+    var kind = ($(".kind", card) || {}).textContent || "";
+    if (kind.indexOf("Who can read") === 0) return "reading";
+    if (kind.indexOf("What has left") === 0) return "lately";
+    if ($("details", card) && !kind) return "later";
+    return "card:" + kind;
+  }
+  function looksOf(slot) {
+    return slot.indexOf("seal:") === 0 ? "k-waits" : slot.indexOf("ask:") === 0 ? "k-answer"
+      : slot === "reading" ? "k-reading" : slot === "lately" ? "k-lately" : "k-other";
   }
 
-  function titleOf(card) {
-    var h = $("h2", card) || $(".kind", card);
-    return h ? h.textContent : "a card";
+  // ── the room: Willow, the orbit, the ask, the edge, the sizes, the strip
+  function build() {
+    room = el("div");
+    room.id = "room";
+    var orbit = el("div");
+    orbit.id = "orbit";
+    var core = el("div");
+    core.id = "core";
+    core.title = "Double-click to fold: the room, the list, the strip";
+    core.appendChild(el("div", "halo"));
+    var inner = el("div");
+    inner.appendChild(el("div", "tree", "  ⌇⌇⌇\n ⌇⌇⌇⌇⌇\n⌇⌇ ┃ ⌇⌇"));
+    inner.appendChild(el("div", "count"));
+    inner.appendChild(el("div", "sub"));
+    core.appendChild(inner);
+    core.addEventListener("dblclick", function () { setSize(size === "room" ? "list" : size === "list" ? "strip" : "room"); });
+    var aside = el("div");
+    aside.id = "aside";
+    aside.title = "Set aside: click one to bring it back";
+    room.appendChild(orbit);
+    room.appendChild(core);
+    room.appendChild(aside);
+    document.body.appendChild(room);
+
+    var sizes = el("div");
+    sizes.id = "sizes";
+    [["room", "Room", "1"], ["list", "List", "2"], ["strip", "Strip", "3"]].forEach(function (s) {
+      var b = el("button", "", s[1]);
+      b.type = "button";
+      b.dataset.size = s[0];
+      b.title = "Key " + s[2];
+      b.addEventListener("click", function () { setSize(s[0]); });
+      sizes.appendChild(b);
+    });
+    document.body.appendChild(sizes);
+
+    var strip = el("div");
+    strip.id = "stripbar";
+    strip.title = "Click to unfold";
+    strip.addEventListener("click", function () { setSize("room"); });
+    document.body.appendChild(strip);
+
+    var where = el("div");
+    where.id = "where";
+    where.textContent = "Drag a card. Double-click one to pull it apart. Flick a card you only read to the edge. Nothing is allowed but by your click.";
+    document.body.appendChild(where);
   }
 
-  // flick: the card goes to the edge as a spine; nothing is done
-  function setAside(card) {
-    var slot = slotOf(card);
-    aside[slot] = true;
-    card.hidden = true;
-    if ($$(".spine", edge()).some(function (s) { return s.dataset.slot === slot; })) return;
-    var spine = document.createElement("button");
-    spine.type = "button";
-    spine.className = "spine";
-    spine.dataset.slot = slot;
-    spine.textContent = titleOf(card);
-    spine.title = "Bring it back";
-    spine.addEventListener("click", function () {
-      delete aside[slot];
-      spine.parentNode.removeChild(spine);
-      $$("section.card").forEach(function (c) {
-        if (slotOf(c) === slot) {
-          c.hidden = false;
-          c.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        }
+  // what the page says, into the room: the head, the projects, the cards
+  function fill() {
+    var main = $("main");
+    if (!main || !room) return;
+    var home = $(".stage", main);
+    var core = $("#core");
+    var n = parseInt((($(".ring b", main) || {}).textContent || "0"), 10) || 0;
+    var head = ($("h1", main) || {}).textContent || "";
+    $(".count", core).textContent = String(n);
+    $(".sub", core).textContent = n ? (n === 1 ? "needs you" : "need you") : "Nothing needs you";
+    core.classList.toggle("calm", !n);
+    core.style.setProperty("--wait", (n ? Math.min(n / 5, 1) * 360 : 0) + "deg");
+    core.title = head + " Double-click to fold.";
+
+    // the ask: the page's own form, moved into the room
+    var ask = home && $("form.ask", home);
+    var oldAsk = $("form.ask", room);
+    if (ask && !oldAsk) room.appendChild(ask);
+    else if (ask && oldAsk && ask !== oldAsk) ask.parentNode.removeChild(ask);
+
+    // the projects, as satellites
+    $$(".sat", room).forEach(function (s) { s.parentNode.removeChild(s); });
+    $$("li.project", main).forEach(function (li) {
+      var s = el("button", "sat" + (li.classList.contains("lit") ? " here" : ""), li.textContent);
+      s.type = "button";
+      s.title = li.title;
+      s.dataset.folder = li.dataset.folder;
+      s.addEventListener("click", function () { openProject(s); });
+      room.appendChild(s);
+    });
+
+    // the cards: copies of the page's own, small until pulled apart
+    var answers = cards.filter(function (c) { return c.slot.indexOf("ask:") === 0; });
+    cards.forEach(function (c) { if (c.slot.indexOf("ask:") !== 0 && c.el.parentNode) c.el.parentNode.removeChild(c.el); });
+    cards = answers;
+    $$("section.card", main).forEach(function (sec) {
+      if (sec.classList.contains("note")) {
+        toast(sec.textContent, sec.classList.contains("refused"));
+        return;
+      }
+      if (sec.classList.contains("answer")) return; // asked here: already in the air
+      add(sec.cloneNode(true), false);
+    });
+    strip();
+    layout();
+  }
+
+  function strip() {
+    var bar = $("#stripbar");
+    if (!bar) return;
+    var head = ($("main h1") || {}).textContent || "";
+    var lit = $$("li.project.lit").length;
+    bar.textContent = "";
+    bar.appendChild(el("b", "", head.replace(/\.$/, "")));
+    bar.appendChild(el("span", "sep", "·"));
+    bar.appendChild(el("span", "", lit ? lit + (lit === 1 ? " project an assistant can read" : " projects an assistant can read") : "no assistant can read your files"));
+    bar.appendChild(el("span", "go", "click to unfold · 1 2 3"));
+  }
+
+  // a card into the air: its bar (open, set aside), its gestures
+  function add(sec, fromCore) {
+    var slot = slotOf(sec);
+    var waits = slot.indexOf("seal:") === 0;
+    sec.classList.add("air", looksOf(slot));
+    $$("[data-wired]", sec).forEach(function (f) { delete f.dataset.wired; });
+    $$("button.aside", sec).forEach(function (b) { b.parentNode.removeChild(b); });
+    var bar = el("div", "cardbar");
+    var open = el("button", "", "open");
+    open.type = "button";
+    open.addEventListener("click", function (ev) { ev.stopPropagation(); pull(sec); });
+    bar.appendChild(open);
+    if (!waits) {
+      var off = el("button", "", "set aside");
+      off.type = "button";
+      off.addEventListener("click", function (ev) { ev.stopPropagation(); setAside(c, true); });
+      bar.appendChild(off);
+    }
+    sec.insertBefore(bar, sec.firstChild);
+    // small, a card shows its first passage: the rest when pulled apart
+    var lead = $("p.file", sec);
+    if (lead && slot.indexOf("ask:") === 0) {
+      lead.classList.add("lead");
+      var quote = $("blockquote", sec);
+      if (quote) quote.classList.add("lead");
+    }
+    room.appendChild(sec);
+    var c = { slot: slot, el: sec, waits: waits, aside: false, ws: placed[slot] || null };
+    if (fromCore) {
+      sec.style.left = room.clientWidth / 2 - 150 + "px";
+      sec.style.top = room.clientHeight / 2 - 40 + "px";
+      sec.style.opacity = "0";
+      sec.style.transform = "scale(.3)";
+    }
+    cards.push(c);
+    grab(c);
+    if (asideSlots[slot] && !waits) setAside(c, true, true);
+    var air = cards.filter(function (o) { return !o.aside && !o.waits; });
+    if (air.length > AIR) setAside(air[0] === c ? air[1] : air[0], true, true);
+    wireActs();
+    return c;
+  }
+
+  function pull(sec) {
+    sec.classList.toggle("open");
+    var b = $(".cardbar button", sec);
+    if (b) b.textContent = sec.classList.contains("open") ? "close" : "open";
+    layout();
+  }
+
+  function openProject(s) {
+    var reading = cards.filter(function (c) { return c.slot === "reading"; })[0];
+    if (!s.classList.contains("here") || !reading) return toast(s.title);
+    if (reading.aside) setAside(reading, false);
+    if (!reading.el.classList.contains("open")) pull(reading.el);
+    var row = $$("li[data-folder]", reading.el).filter(function (r) { return r.dataset.folder === s.dataset.folder; })[0];
+    if (row) {
+      row.classList.add("flash");
+      setTimeout(function () { row.classList.remove("flash"); }, 1600);
+    }
+  }
+
+  // ── set aside, and back: a spine at the right edge
+  function setAside(c, on, quiet) {
+    if (c.waits) return; // one that waits on you has Not now, which is yours to say
+    c.aside = on;
+    if (on) {
+      asideSlots[c.slot] = true;
+      c.ws = null;
+      delete placed[c.slot];
+      var spine = el("button", "spine", (($("h2", c.el) || $(".kind", c.el) || {}).textContent) || "a card");
+      spine.type = "button";
+      spine.title = "Bring it back";
+      spine.addEventListener("click", function () {
+        spine.parentNode.removeChild(spine);
+        setAside(c, false);
+        var air = cards.filter(function (o) { return !o.aside && !o.waits && o !== c; });
+        if (air.length >= AIR) setAside(air[0], true, true);
       });
-    });
-    edge().appendChild(spine);
-  }
-
-  function asideButton(card) {
-    if ($(".aside", card)) return;
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "aside";
-    b.textContent = "Set aside";
-    b.title = "Put it at the edge of the page; nothing is done";
-    b.addEventListener("click", function () { setAside(card); });
-    card.insertBefore(b, card.firstChild);
-  }
-
-  // the cards that are only to read can be set aside; one that waits on
-  // you never is: it has Not now, which is yours to say
-  function airCards() {
-    if (!$(".stage")) return;
-    $$("main section.card").forEach(function (c) {
-      if (c.classList.contains("needs") || c.classList.contains("note")) return;
-      if (!$(".kind", c)) return;
-      asideButton(c);
-      if (aside[slotOf(c)]) c.hidden = true;
-    });
-  }
-
-  function air() {
-    var a = $("#air");
-    if (!a) {
-      a = document.createElement("div");
-      a.id = "air";
-      var st = $(".stage");
-      if (st) st.parentNode.insertBefore(a, st.nextSibling);
+      $("#aside").appendChild(spine);
+      if (!quiet) toast("Set aside, at the edge of the page. Nothing was done.");
+    } else {
+      delete asideSlots[c.slot];
     }
-    return a;
+    keep();
+    layout();
   }
 
-  function fromHtml(html) {
-    return new DOMParser().parseFromString(html, "text/html").body.firstElementChild;
+  // ── grab, drag, flick, open
+  function grab(c) {
+    var e = c.el;
+    var sx, sy, ox, oy, moved, trail, last = 0;
+    e.addEventListener("pointerdown", function (ev) {
+      if (size !== "room" || ev.target.closest("a,button,input,label,summary,select,textarea")) return;
+      e.setPointerCapture(ev.pointerId);
+      sx = ev.clientX; sy = ev.clientY; ox = e.offsetLeft; oy = e.offsetTop; moved = false;
+      trail = [[ev.clientX, ev.clientY, performance.now()]];
+      e.classList.add("drag");
+    });
+    e.addEventListener("pointermove", function (ev) {
+      if (!e.classList.contains("drag")) return;
+      var dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      e.style.left = ox + dx + "px";
+      e.style.top = oy + dy + "px";
+      trail.push([ev.clientX, ev.clientY, performance.now()]);
+      if (trail.length > 6) trail.shift();
+    });
+    e.addEventListener("pointerup", function () {
+      if (!e.classList.contains("drag")) return;
+      e.classList.remove("drag");
+      if (!moved) {
+        var t = performance.now();
+        if (t - last < 400) { last = 0; pull(e); } else last = t;
+        return;
+      }
+      var tn = performance.now();
+      var recent = trail.filter(function (p) { return tn - p[2] < 90; });
+      var a = recent[0] || trail[0], b = trail[trail.length - 1];
+      var vx = (b[0] - a[0]) / Math.max(16, b[2] - a[2]);
+      if (Math.abs(vx) > 1.1 && !c.waits) return setAside(c, true); // a flick
+      c.ws = { x: e.offsetLeft, y: e.offsetTop };
+      placed[c.slot] = c.ws;
+      keep();
+    });
   }
 
-  function addToAir(card) {
-    var a = air();
-    a.insertBefore(card, a.firstChild);
-    asideButton(card);
-    var shown = $$("section.card", a).filter(function (c) { return !c.hidden; });
-    if (shown.length > AIR) setAside(shown[shown.length - 1]);
+  // ── where things go
+  function place(e, x, y, w, h) {
+    e.style.left = x + "px";
+    e.style.top = y + "px";
+    if (w != null) { e.style.width = w + "px"; e.style.height = h + "px"; }
+  }
+  function layout() {
+    if (!room || size !== "room") return;
+    var w = room.clientWidth, hh = room.clientHeight, cx = w / 2, cy = hh / 2;
+    var r = 74, RX = w * 0.46, RY = hh * 0.44, rx = Math.min(w * 0.3, 440), ry = hh * 0.3;
+    place($("#core"), cx - r, cy - r - 10, r * 2, r * 2);
+    place($("#orbit"), cx - RX, cy - RY, RX * 2, RY * 2);
+    var ask = $("form.ask", room);
+    if (ask) place(ask, cx - 180, cy + r + 4, 360, 40);
+    var sats = $$(".sat", room);
+    sats.forEach(function (s, i) {
+      var a = -Math.PI / 2 + i * (2 * Math.PI / sats.length) + Math.PI / sats.length;
+      place(s, cx + RX * Math.cos(a) - s.offsetWidth / 2, cy + RY * Math.sin(a) - s.offsetHeight / 2);
+    });
+    var taken = [];
+    cards.forEach(function (c) {
+      if (c.aside) {
+        c.el.style.opacity = "0";
+        c.el.style.transform = "scale(.1)";
+        c.el.style.left = w - 40 + "px";
+        c.el.style.pointerEvents = "none";
+        return;
+      }
+      c.el.style.opacity = "1";
+      c.el.style.transform = "none";
+      c.el.style.pointerEvents = "";
+      if (c.ws) {
+        place(c.el, Math.max(0, Math.min(w - 120, c.ws.x)), Math.max(48, Math.min(hh - 60, c.ws.y)));
+        return;
+      }
+      var k = 0;
+      while (taken.indexOf(k) >= 0) k++;
+      taken.push(k);
+      var ang = ANG[k % ANG.length] * Math.PI / 180;
+      var ring = 1 + Math.floor(k / ANG.length) * 0.18;
+      var ow = c.el.offsetWidth, oh = c.el.offsetHeight;
+      place(c.el, Math.round(Math.max(8, Math.min(w - ow - 40, cx + rx * ring * Math.cos(ang) - ow / 2))),
+        Math.round(Math.max(56, Math.min(hh - oh - 40, cy + ry * ring * Math.sin(ang) - oh / 2))));
+    });
   }
 
-  function say(card, text) {
-    var p = $("p.pending", card);
-    if (!p) {
-      p = document.createElement("p");
-      p.className = "pending";
-      card.appendChild(p);
-    }
-    p.textContent = text;
-    card.classList.add("pending");
+  function setSize(s) {
+    if (window.innerWidth < 900 && s === "room") s = "list"; // a phone reads the list
+    size = s;
+    keep();
+    document.body.classList.remove("size-room", "size-list", "size-strip");
+    document.body.classList.add("size-" + s);
+    $$("#sizes button").forEach(function (b) { b.classList.toggle("on", b.dataset.size === s); });
+    if (s === "room") requestAnimationFrame(layout);
   }
 
+  // ── a click on a card's own form, answered in place
   function wireActs() {
     $$('form[action="/act"]').forEach(function (f) {
       var act = f.elements.act ? f.elements.act.value : "";
@@ -396,7 +695,9 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         var card = f.closest(".card");
         $$("button", card || f).forEach(function (b) { b.disabled = true; });
         if (act === "seal" && card) {
-          say(card, "Waiting for your yes. If a dialog asks for your word, it is on your desktop.");
+          var p = el("p", "pending", "Waiting for your yes. If a dialog asks for your word, it is on your desktop.");
+          card.appendChild(p);
+          card.classList.add("pending");
         }
         busy++;
         fetch("/act", {
@@ -405,13 +706,15 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
           headers: { "X-Want": "json" },
           credentials: "same-origin",
         })
-          .then(function (r) {
-            return r.ok ? r.json() : { said: "Nothing was done: the page refused that click.", refused: true };
-          })
+          .then(function (r) { return r.ok ? r.json() : { said: "Nothing was done: the page refused that click.", refused: true }; })
           .catch(function () { return { said: "Nothing was done: the page didn't answer.", refused: true }; })
           .then(function (got) {
             busy--;
             toast(got.said, got.refused);
+            if (card && !got.refused && card.classList.contains("air")) {
+              card.style.opacity = "0";
+              card.style.transform = "scale(.3)";
+            }
             return refresh();
           });
       });
@@ -429,76 +732,27 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       fetch("/ask?q=" + encodeURIComponent(q), { headers: { "X-Want": "json" }, credentials: "same-origin" })
         .then(function (r) { return r.json(); })
         .then(function (got) {
-          var c = fromHtml(got.html);
-          if (c) addToAir(c);
-          f.elements.q.select();
+          var sec = new DOMParser().parseFromString(got.html, "text/html").body.firstElementChild;
+          if (!sec) return;
+          if (size === "room") {
+            cards.filter(function (c) { return c.slot === slotOf(sec); }).forEach(function (c) {
+              if (c.el.parentNode) c.el.parentNode.removeChild(c.el);
+              cards.splice(cards.indexOf(c), 1);
+            });
+            add(sec, true);
+            requestAnimationFrame(function () { requestAnimationFrame(layout); });
+          } else {
+            var main = $("main");
+            var st = $(".stage", main);
+            main.insertBefore(sec, st ? st.nextSibling : main.firstChild);
+          }
+          f.elements.q.value = "";
         })
         .catch(function () { toast("Your files couldn't be asked just now.", true); });
     });
   }
 
-  // mockup 10's orbit: your projects round the ring, lit while an
-  // assistant can read your files there; on a narrow window, a row
-  function orbit() {
-    var st = $(".stage");
-    var ul = st && $(".orbit", st);
-    if (!st || !ul) return;
-    var chips = $$("li", ul);
-    var wide = st.clientWidth >= 760 && chips.length > 0;
-    st.classList.toggle("orbiting", wide);
-    chips.forEach(function (li, i) {
-      if (!wide) {
-        li.style.left = "";
-        li.style.top = "";
-        return;
-      }
-      var w = st.clientWidth;
-      var h = st.clientHeight;
-      var a = -Math.PI / 2 + (2 * Math.PI * i) / chips.length;
-      li.style.left = w / 2 + Math.cos(a) * (w / 2 - 110) - li.offsetWidth / 2 + "px";
-      li.style.top = h / 2 + Math.sin(a) * (h / 2 - 26) - li.offsetHeight / 2 + "px";
-    });
-  }
-
-  function wireOrbit() {
-    var ul = $(".orbit");
-    if (!ul || ul.dataset.wired) return;
-    ul.dataset.wired = "1";
-    $$("li", ul).forEach(function (li) { li.tabIndex = 0; });
-    function open(li) {
-      var row = $$("li[data-folder]", $("main")).filter(function (r) {
-        return r !== li && r.dataset.folder === li.dataset.folder && !r.classList.contains("project");
-      })[0];
-      if (row) {
-        row.scrollIntoView({ block: "center", behavior: "smooth" });
-        row.classList.add("flash");
-        setTimeout(function () { row.classList.remove("flash"); }, 1600);
-      } else {
-        toast(li.title);
-      }
-    }
-    ul.addEventListener("click", function (ev) {
-      var li = ev.target.closest("li.project");
-      if (li) open(li);
-    });
-    ul.addEventListener("keydown", function (ev) {
-      var li = ev.target.closest("li.project");
-      if (li && (ev.code === "Enter" || ev.code === "Space")) {
-        ev.preventDefault();
-        open(li);
-      }
-    });
-  }
-
-  function enhance() {
-    wireActs();
-    wireAsk();
-    wireOrbit();
-    orbit();
-    airCards();
-  }
-
-  // look again at the page, in place, keeping the answers in the air
+  // ── look again at the page, in place
   function refresh() {
     var path = location.pathname === "/ask" ? "/" : location.pathname;
     return fetch(path, { credentials: "same-origin" })
@@ -508,17 +762,13 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         var fresh = $("main", new DOMParser().parseFromString(text, "text/html"));
         var old = $("main");
         if (!fresh || !old) return;
-        var a = $("#air");
         old.parentNode.replaceChild(fresh, old);
-        var st = $(".stage", fresh);
-        if (a && st) st.parentNode.insertBefore(a, st.nextSibling);
         enhance();
         return look(true);
       })
       .catch(function () {});
   }
 
-  // now and then, whether anything changed; Home is looked at again only then
   function look(quiet) {
     return fetch("/state", { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -527,10 +777,16 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         var changed = seen && s.print !== seen;
         seen = s.print;
         if (changed && !quiet && !busy) {
-          return refresh().then(function () { toast("Something changed; this page is up to date."); });
+          return refresh().then(function () { toast("Something changed; the page is up to date."); });
         }
       })
       .catch(function () {});
+  }
+
+  function enhance() {
+    if (room) fill();
+    wireActs();
+    wireAsk();
   }
 
   document.addEventListener("keydown", function (ev) {
@@ -543,17 +799,30 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     var q = $("form.ask input");
     if (ev.code === "Slash" && q) {
       ev.preventDefault();
+      if (size === "strip") setSize("room");
       q.focus();
-    } else if (ev.code === "Digit1") {
-      location.href = "/";
-    } else if (ev.code === "Digit2") {
-      location.href = "/status";
-    } else if (ev.code === "Digit3") {
-      location.href = "/strip";
+    } else if (room && ev.code === "Digit1") {
+      setSize("room");
+    } else if (room && ev.code === "Digit2") {
+      setSize("list");
+    } else if (room && ev.code === "Digit3") {
+      setSize("strip");
+    } else if (ev.code === "Escape") {
+      $$(".air.open").forEach(pull);
     }
   });
 
-  window.addEventListener("resize", orbit);
+  if ($(".stage")) { // Home: the room
+    build();
+    document.body.classList.add("roomy");
+    setSize(size);
+  }
+  window.addEventListener("resize", function () {
+    if (!room) return;
+    if (window.innerWidth < 900 && size === "room") setSize("list");
+    cards.forEach(function (c) { if (!placed[c.slot]) c.ws = null; });
+    layout();
+  });
   setInterval(function () {
     if (document.visibilityState === "visible" && !busy) look(false);
   }, 15000);
