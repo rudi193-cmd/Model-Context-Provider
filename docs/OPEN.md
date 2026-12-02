@@ -158,10 +158,12 @@ repositories beside it")
 
 - **The rest of the workspace** (2026-12-01, mockup 11 for an everyday
   person): Set up as a link to Willow's canvas; skins with a dark and a
-  light mode; mockup 10's folding between sizes; your word asked in the
-  desktop dialog also where the key is in your own account, so a click
-  alone never seals. The ring, the projects round it, the ask box, cards in
-  the air, the strip and the Workshop are built ([seal-page.md](seal-page.md)).
+  light mode; dropping a card on another to ask them beside each other;
+  notes kept per project; asking inside one project only; your word asked
+  in the desktop dialog also where the key is in your own account, so a
+  click alone never seals. The room, the projects as rooms of their own
+  (to do, the shelf, Allow and Stop), coming up, the ask box, the sizes and
+  the Workshop are built ([seal-page.md](seal-page.md)).
 - **A model on the person's own rig, sealed**: the card, the exam, the path
   and the drift check, five steps. ([open-rig.md](open-rig.md))
 - **The code where only an administrator writes**, for all of it and not

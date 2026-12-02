@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A project is a room to work in.** Click a project on the orbit and it
+  opens: whether your assistant can read your files there (Stop) or asks to
+  (Allow), its to-do list, where you add something for your assistant to do
+  (it waits for your Allow) and drop what is no longer wanted, and what
+  your assistant left on its shelf. The room also shows what is coming up
+  and what your files mark to do, made by code from them, unasked; who
+  can read your files and what left start at the edge.
 - **Home opens as mockup 10's room.** Willow at the centre with her ring,
   your projects on the orbit, and the page's cards out in the air round
   her, small until pulled apart: drag one, flick one you only read to the

@@ -48,6 +48,26 @@ model's door last read as it was). Its answer comes out of Willow as a
 card. A click is answered where you made it, and the room looks again by
 itself when something changes.
 
+**Your projects are where your assistants work for you.** A project is a
+folder an assistant session works in: a repository, a box, the folder its
+shelf is for. Click one on the orbit and Willow moves to the corner while
+the project opens as a room of its own (mockup 10's "one project"):
+whether an assistant can read your files there now, with Stop, or asks to,
+with Allow; **To do here**, where you add something for your assistant to
+do (it waits for your Allow; then a session working in that project can
+take it up) and drop what is no longer wanted, with no key; and **From
+your assistant**, what a session left on the project's shelf, each thing
+shown as its words and never as your files. `Esc` or "Back to the room"
+returns. Without the page's script, the same room is `/project?f=FOLDER`.
+
+**Coming up, and to do** sits in the room by itself: the dates in your
+files over the next two weeks, and what they mark to do (Willow's
+`coming-up` and `todo` reports, by file and line), so "is there anything
+I'm about to forget?" is answered before it is asked. It is filled just
+after the page opens, since the reports read the whole folder. Who can
+read your files now and what has left lately start as spines at the edge,
+one click from coming out: the lit projects already say the first.
+
 Three sizes, as Sonique's player folds: **Room**, **List** (the page as it
 reads without the script, and what a phone gets) and **Strip** (one line at
 the bottom). Keys: `1`, `2`, `3`; `/` to ask; `Esc` closes what is pulled

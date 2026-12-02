@@ -6,6 +6,7 @@ import http.client
 import json
 import re
 import threading
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -576,7 +577,7 @@ def test_what_is_most_at_stake_comes_first_and_is_counted(box, browser):
             "a page to share and a note.") in text  # fmt: skip
     kinds = re.findall(r'<p class="kind">([^<]+)</p>', text)
     assert kinds == ["A session asking to read your files", "A page to share",
-                     "A note to keep", "Who can read your files now",
+                     "A note to keep", "Coming up, and to do", "Who can read your files now",
                      "What has left lately"]  # fmt: skip
 
 
@@ -847,3 +848,98 @@ def test_your_projects_are_round_the_ring_lit_while_one_can_read(box, browser):
     assert '<li class="project lit" data-folder="/work/garden"' in orbit
     assert '<li class="project" data-folder="/work/taxes"' in orbit
     assert '<form class="ask" method="get" action="/ask" role="search">' in text
+
+
+def add_task(browser, folder, words, **headers):
+    form = {"k": browser.secret(), "act": "task_add", "subject": words, "for": folder}
+    return browser.ask(
+        "POST", "/act", urllib.parse.urlencode(form),
+        Content_Type="application/x-www-form-urlencoded",
+        Origin=f"http://127.0.0.1:{browser.port}", **headers,
+    )  # fmt: skip
+
+
+def test_a_project_is_a_room_to_work_in(box, browser):
+    from test_leave import seal
+
+    seal(box, a_grant(box, "/work/garden", "s1"))
+    got, _ = browser.ask("GET", "/project?f=%2Fwork%2Fgarden")
+    assert got.status == 403  # held to the same table
+    browser.open()
+    got, text = browser.ask("GET", "/project?f=%2Fwork%2Fgarden")
+    assert got.status == 200
+    text = html.unescape(text)
+    assert "<h1>garden</h1>" in text and "A session can read your files here" in text
+    assert "Nothing to do here yet." in text and 'name="act" value="task_add"' in text
+    got, _ = add_task(browser, "/work/garden", "Sort the seed list by month")
+    assert (
+        got.status == 303 and got.getheader("Location") == "/project?f=%2Fwork%2Fgarden"
+    )
+    text = html.unescape(browser.ask("GET", "/project?f=%2Fwork%2Fgarden")[1])
+    assert "Added. It waits for your Allow above" in text
+    assert "Sort the seed list by month" in text and "Allow: do this" in text
+    (t,) = runtime.call(box, "tasks", door="pipe")["tasks"]
+    assert t["for"] == "/work/garden" and t["stands"] == "waiting on your seal"
+    assert "seal" not in kinds(box)[-1:]  # waiting: nothing sealed for the person
+
+
+def test_a_task_is_dropped_by_the_person_and_no_key_is_asked(box, browser):
+    from test_leave import seal
+
+    browser.open()
+    add_task(browser, "/work/garden", "Find the frost dates")
+    (t,) = runtime.call(box, "tasks", door="pipe")["tasks"]
+    seal(box, runtime.tasks_known(box)[t["id"]]["seal"])
+    got, text = browser.click("task_drop", t["id"], X_Want="json")
+    assert json.loads(text) == {
+        "said": "Dropped. No assistant is given it now.",
+        "refused": False,
+    }
+    (t,) = runtime.call(box, "tasks", door="pipe")["tasks"]
+    assert t["stands"] == "dropped"
+    _, text = browser.click("task_drop", "not-a-task", X_Want="json")
+    assert json.loads(text)["refused"]
+
+
+def test_a_click_goes_back_to_its_project_and_nowhere_else(box, browser):
+    browser.open()
+    subject = a_scope(box)
+    form = {"k": browser.secret(), "act": "later", "subject": subject,
+            "at": "/project?f=%2Fwork%2Fa%0d%0aSet-Cookie:%20x=1"}  # fmt: skip
+    got, _ = browser.ask(
+        "POST", "/act", urllib.parse.urlencode(form),
+        Content_Type="application/x-www-form-urlencoded",
+        Origin=f"http://127.0.0.1:{browser.port}",
+    )  # fmt: skip
+    assert got.status == 303 and got.getheader("Set-Cookie") is None
+    assert (
+        got.getheader("Location") == "/project?f=%2Fwork%2Fa%0D%0ASet-Cookie%3A%20x%3D1"
+    )
+    form["at"] = "https://evil.example/"
+    got, _ = browser.ask(
+        "POST", "/act", urllib.parse.urlencode(form),
+        Content_Type="application/x-www-form-urlencoded",
+        Origin=f"http://127.0.0.1:{browser.port}",
+    )  # fmt: skip
+    assert got.getheader("Location") == "/"
+
+
+def test_what_is_coming_up_is_made_by_code_from_your_files(box, browser):
+    (box.parent / "pile" / "plans.md").write_text(
+        f"TODO: ring the plumber about the boiler\n{time.strftime('%Y-%m-%d')} dentist at 10:30\n"
+    )
+    browser.open()
+    home = browser.page()
+    assert 'data-load="/coming"' in home  # filled after the page opens
+    got, text = browser.ask("GET", "/coming", X_Want="json")
+    card = json.loads(text)["html"]
+    assert card.startswith('<section class="card coming">')
+    assert "ring the plumber" in card and "plans.md" in card
+    got, text = browser.ask("GET", "/coming")  # without the page's script: a page
+    assert got.status == 200 and "Coming up, and to do" in text
+
+
+def test_your_projects_include_one_with_only_a_task(box, browser):
+    browser.open()
+    add_task(browser, "/work/roof", "Get a second quote")
+    assert 'data-folder="/work/roof"' in browser.page()

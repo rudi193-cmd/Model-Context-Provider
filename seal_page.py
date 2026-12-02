@@ -98,6 +98,7 @@ WORKSHOP = {"/status": "How things stand", "/shared": "What you’ve shared",
             "/promises": "What a model can never do"}  # fmt: skip
 LATELY = 5  # lines of what has left, on Home
 ANSWERED = 8  # passages shown for a question the person asks
+COMING = 6  # lines of each report on the coming-up card
 MOST = 8192  # bytes of a form; ours are a few hundred
 
 HEADERS = {
@@ -308,6 +309,28 @@ body.roomy.size-strip::after { content: "Folded to the strip below: click it, or
   color: var(--soft); font-size: .9rem; }
 #stripbar .sep { color: var(--soft); }
 #stripbar .go { margin-left: auto; color: var(--soft); font-size: .8rem; }
+body.roomy.size-project main, body.roomy.size-project footer { display: none; }
+body.roomy.size-project { overflow: hidden; }
+body.roomy.size-project nav.top { position: fixed; top: 0; left: 0; right: 0;
+  padding: .8rem clamp(1rem, 4vw, 4rem); margin: 0; }
+body.roomy.size-project #room { display: block; }
+body.size-project #room .air, body.size-project .sat, body.size-project #orbit,
+body.size-project #aside { display: none; }
+body:not(.size-project) #projectroom { display: none; }
+#projectroom { position: absolute; top: 4.5rem; bottom: 4.5rem; left: 50%;
+  transform: translateX(-50%); width: min(720px, calc(100% - 300px));
+  overflow: auto; padding: 0 .5rem 1rem; z-index: 12; }
+#projectroom .back { border: 0; background: none; color: var(--soft);
+  padding: 0; margin: 0 0 .75rem; cursor: pointer; font-size: .9rem; }
+#projectroom .back:hover { color: var(--ink); text-decoration: underline; }
+.projecthead h1 { margin: 0; }
+.projecthead { margin: 0 0 1rem; }
+form.add { display: flex; gap: .5rem; margin-top: .75rem; }
+form.add input { flex: 1; min-width: 0; font: inherit; padding: .4rem .7rem;
+  border: 1px solid var(--line); border-radius: .35rem; background: var(--paper);
+  color: var(--ink); }
+li.done { color: var(--soft); text-decoration: line-through; }
+body.size-project #core .tree, body.size-project #core .sub { display: none; }
 #where { position: fixed; left: clamp(1rem, 4vw, 4rem); bottom: .8rem;
   font-size: .75rem; color: var(--soft); max-width: min(34%, 26rem); z-index: 7; }
 body:not(.size-room) #where { display: none; }
@@ -331,13 +354,17 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
 (function () {
   var AIR = 5; // cards you only read, in the air at once; never counts one that waits on you
   var ANG = [-150, -30, 30, 150, -90, -120, -60, 120, 60];
-  var SIZES = ["room", "list", "strip"];
+  var SIZES = ["room", "list", "strip"]; // and "project", opened from the orbit
+  var project = ""; // the project open in its own room, by its folder
   var busy = 0;
   var seen = "";
   var size = "room";
   var cards = []; // {slot, el, waits, aside, ws}
   var placed = {}; // slot -> {x, y}, where you left a card
   var asideSlots = {};
+  // the lit projects already say who can read; what left is for looking up:
+  // both start at the edge, one click from coming out
+  var QUIET = { reading: true, lately: true };
   var room;
 
   function $(s, el) { return (el || document).querySelector(s); }
@@ -386,12 +413,13 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     var kind = ($(".kind", card) || {}).textContent || "";
     if (kind.indexOf("Who can read") === 0) return "reading";
     if (kind.indexOf("What has left") === 0) return "lately";
+    if (kind.indexOf("Coming up") === 0) return "coming";
     if ($("details", card) && !kind) return "later";
     return "card:" + kind;
   }
   function looksOf(slot) {
     return slot.indexOf("seal:") === 0 ? "k-waits" : slot.indexOf("ask:") === 0 ? "k-answer"
-      : slot === "reading" ? "k-reading" : slot === "lately" ? "k-lately" : "k-other";
+      : slot === "reading" ? "k-reading" : slot === "lately" || slot === "coming" ? "k-lately" : "k-other";
   }
 
   // ── the room: Willow, the orbit, the ask, the edge, the sizes, the strip
@@ -537,11 +565,33 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     }
     cards.push(c);
     grab(c);
-    if (asideSlots[slot] && !waits) setAside(c, true, true);
+    var quiet = asideSlots[slot] !== undefined ? asideSlots[slot] : QUIET[slot];
+    if (quiet && !waits) setAside(c, true, true);
     var air = cards.filter(function (o) { return !o.aside && !o.waits; });
     if (air.length > AIR) setAside(air[0] === c ? air[1] : air[0], true, true);
     wireActs();
+    load(sec);
     return c;
+  }
+
+  // a card the page fills after it opens (the reports read the whole folder)
+  var loaded = {};
+  function load(sec) {
+    var from = sec.dataset.load;
+    if (!from) return;
+    var put = function (html) {
+      var got = new DOMParser().parseFromString(html, "text/html").body.firstElementChild;
+      if (!got) return;
+      $$(":scope > :not(.cardbar)", sec).forEach(function (n) { sec.removeChild(n); });
+      Array.prototype.slice.call(got.childNodes).forEach(function (n) { sec.appendChild(n); });
+      delete sec.dataset.load;
+      layout();
+    };
+    if (loaded[from]) return put(loaded[from]);
+    fetch(from, { headers: { "X-Want": "json" }, credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (got) { if (got) { loaded[from] = got.html; put(got.html); } })
+      .catch(function () {});
   }
 
   function pull(sec) {
@@ -552,15 +602,38 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
   }
 
   function openProject(s) {
-    var reading = cards.filter(function (c) { return c.slot === "reading"; })[0];
-    if (!s.classList.contains("here") || !reading) return toast(s.title);
-    if (reading.aside) setAside(reading, false);
-    if (!reading.el.classList.contains("open")) pull(reading.el);
-    var row = $$("li[data-folder]", reading.el).filter(function (r) { return r.dataset.folder === s.dataset.folder; })[0];
-    if (row) {
-      row.classList.add("flash");
-      setTimeout(function () { row.classList.remove("flash"); }, 1600);
+    project = s.dataset.folder;
+    setSize("project");
+    return showProject();
+  }
+
+  function showProject() {
+    if (!project) return Promise.resolve();
+    var pane = $("#projectroom");
+    if (!pane) {
+      pane = el("div");
+      pane.id = "projectroom";
+      room.appendChild(pane);
     }
+    return fetch("/project?f=" + encodeURIComponent(project), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (text) {
+        if (!text) return;
+        var main = $("main", new DOMParser().parseFromString(text, "text/html"));
+        if (!main) return;
+        $$("section.note", main).forEach(function (n) {
+          toast(n.textContent, n.classList.contains("refused"));
+          n.parentNode.removeChild(n);
+        });
+        pane.textContent = "";
+        var back = el("button", "back", "\u2190 Back to the room");
+        back.type = "button";
+        back.addEventListener("click", function () { setSize("room"); });
+        pane.appendChild(back);
+        Array.prototype.slice.call(main.childNodes).forEach(function (n) { pane.appendChild(n); });
+        wireActs();
+      })
+      .catch(function () { toast("The project couldn't be opened just now.", true); });
   }
 
   // ── set aside, and back: a spine at the right edge
@@ -583,7 +656,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       $("#aside").appendChild(spine);
       if (!quiet) toast("Set aside, at the edge of the page. Nothing was done.");
     } else {
-      delete asideSlots[c.slot];
+      asideSlots[c.slot] = false; // brought out by you: it stays out
     }
     keep();
     layout();
@@ -635,8 +708,16 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     if (w != null) { e.style.width = w + "px"; e.style.height = h + "px"; }
   }
   function layout() {
-    if (!room || size !== "room") return;
+    if (!room) return;
     var w = room.clientWidth, hh = room.clientHeight, cx = w / 2, cy = hh / 2;
+    if (size === "project") { // Willow small in the corner, the project as a column
+      place($("#core"), 24, 64, 96, 96);
+      var pask = $("form.ask", room);
+      var colW = Math.min(720, w - 300);
+      if (pask) place(pask, Math.max(150, cx - colW / 2), hh - 56, colW, 40);
+      return;
+    }
+    if (size !== "room") return;
     var r = 74, RX = w * 0.46, RY = hh * 0.44, rx = Math.min(w * 0.3, 440), ry = hh * 0.3;
     place($("#core"), cx - r, cy - r - 10, r * 2, r * 2);
     place($("#orbit"), cx - RX, cy - RY, RX * 2, RY * 2);
@@ -677,11 +758,12 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
   function setSize(s) {
     if (window.innerWidth < 900 && s === "room") s = "list"; // a phone reads the list
     size = s;
-    keep();
-    document.body.classList.remove("size-room", "size-list", "size-strip");
+    if (s !== "project") keep();
+    if (s !== "project") project = "";
+    document.body.classList.remove("size-room", "size-list", "size-strip", "size-project");
     document.body.classList.add("size-" + s);
     $$("#sizes button").forEach(function (b) { b.classList.toggle("on", b.dataset.size === s); });
-    if (s === "room") requestAnimationFrame(layout);
+    if (s === "room" || s === "project") requestAnimationFrame(layout);
   }
 
   // ── a click on a card's own form, answered in place
@@ -734,7 +816,11 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         .then(function (got) {
           var sec = new DOMParser().parseFromString(got.html, "text/html").body.firstElementChild;
           if (!sec) return;
-          if (size === "room") {
+          if (size === "project") {
+            var pane = $("#projectroom");
+            var top = pane && $(".projecthead", pane);
+            if (pane) pane.insertBefore(sec, top ? top.nextSibling : pane.firstChild);
+          } else if (size === "room") {
             cards.filter(function (c) { return c.slot === slotOf(sec); }).forEach(function (c) {
               if (c.el.parentNode) c.el.parentNode.removeChild(c.el);
               cards.splice(cards.indexOf(c), 1);
@@ -764,6 +850,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         if (!fresh || !old) return;
         old.parentNode.replaceChild(fresh, old);
         enhance();
+        if (size === "project") showProject();
         return look(true);
       })
       .catch(function () {});
@@ -785,6 +872,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
 
   function enhance() {
     if (room) fill();
+    else $$("main section.card[data-load]").forEach(load);
     wireActs();
     wireAsk();
   }
@@ -808,7 +896,8 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     } else if (room && ev.code === "Digit3") {
       setSize("strip");
     } else if (ev.code === "Escape") {
-      $$(".air.open").forEach(pull);
+      if (size === "project") setSize("room");
+      else $$(".air.open").forEach(pull);
     }
   });
 
@@ -947,6 +1036,10 @@ def decide(box: Path, act: str, subject: str) -> dict:
         if got.get("state") != "listed":
             return got
         return {"state": "hid" if act == "hide_add" else "shown", "path": subject}
+    if act == "task_drop":  # the runtime's: it only narrows what a model is given
+        if subject not in runtime.tasks_known(box):
+            return {"state": "refused", "why": "that isn't a task here"}
+        return runtime.call(box, "task_drop", subject, door="page")
     if act not in ACTS or not SUBJECT.fullmatch(subject):
         return {"state": "refused", "why": "that isn't something this page does"}
     if act in ("later", "back", "stop"):  # the runtime's, and no key
@@ -1088,6 +1181,11 @@ def note_of(got: dict) -> tuple[str, str]:
     if state == "stopped":
         return ("Stopped. It won't be given to a model again. To share it again, "
                 "ask the question in other words, and seal that."), ""  # fmt: skip
+    if state == "dropped":
+        return "Dropped. No assistant is given it now.", ""
+    if state == "task_added":
+        return ("Added. It waits for your Allow above; then an assistant working "
+                "in this project can take it up."), ""  # fmt: skip
     if state == "switched":
         if got.get("on"):
             return (f"Turned on. A model is offered the {got['family']} tools from "
@@ -1334,7 +1432,7 @@ def counted(now: list) -> str:
     return f"{n} thing{'s' * (n != 1)} wait{'s' * (n == 1)} on your seal: {kinds_said(now)}."
 
 
-def card(box: Path, token: str, w: dict) -> str:
+def card(box: Path, token: str, w: dict, at: str = "/") -> str:
     """One thing that waits, said as what it is, with what the key would sign
     folded under it. Every word from the box or a model is escaped."""
     subject, kind = w["seal"], kind_of(w)
@@ -1494,9 +1592,11 @@ def card(box: Path, token: str, w: dict) -> str:
     exact = exactly(box, subject, prop, more)
     acts = (
         '<div class="acts">'
-        + button(token, "seal", subject, sealing)
-        + button(token, "later", subject, "Not now")
-        + button(token, "decline", subject, "Decline", "final: never offered again")
+        + button(token, "seal", subject, sealing, at=at)
+        + button(token, "later", subject, "Not now", at=at)
+        + button(
+            token, "decline", subject, "Decline", "final: never offered again", at=at
+        )
         + "</div>"
     )
     return (f'<section class="card">{body}<p class="says">{line}</p>{exact}'
@@ -1576,6 +1676,7 @@ def page(
         parts.append(f'<p class="count">{esc(what[:1].upper() + what[1:])}.</p>')
     parts += [card(box, token, w).replace('class="card"', 'class="card needs"', 1)
               for w in now]  # fmt: skip
+    parts.append(coming_placeholder())
     parts.append(reading_card(box, token))
     parts.append(lately_card(box))
     if aside:
@@ -1602,6 +1703,17 @@ def projects(box: Path) -> list[dict]:
             continue
         lit = seen.get(f, {}).get("lit", False) or g.get("stands") == "open"
         seen[f] = {"for": f, "since": g.get("since", ""), "lit": lit}
+    others = [
+        s.get("project", "")
+        for s in runtime.call(box, "shelves", door="page").get("shelves", [])
+    ]
+    others += [
+        t.get("for", "")
+        for t in runtime.call(box, "tasks", door="page").get("tasks", [])
+    ]
+    for f in others:  # a project with a shelf or a task, and no session asking now
+        if f and f != "any" and f not in seen:
+            seen[f] = {"for": f, "since": "", "lit": False}
     return sorted(seen.values(), key=lambda p: p["since"], reverse=True)
 
 
@@ -1645,6 +1757,157 @@ def answer_card(asked: str, got: dict) -> str:
     return (
         '<section class="card answer"><p class="kind">Asked of your files · '
         f"by code, no model</p><h2>{esc(asked)}</h2>{body}</section>"
+    )
+
+
+def coming_card(box: Path) -> str:
+    """What is coming up and what is marked to do, from the person's files
+    (Willow's coming-up and todo reports): "anything I'm about to forget?",
+    answered before it is asked, by code, each line by file and line."""
+    parts = []
+    for name, said in (("coming-up", "Coming up"), ("todo", "Marked to do")):
+        got = runtime.call(box, "report", name, door="page")
+        lines = [
+            ln.removeprefix("## ")
+            for ln in str(got.get("text", "")).splitlines()[1:]
+            if ln.strip()
+        ]
+        if lines:
+            more = len(lines) - COMING
+            parts.append(
+                f'<p><b>{esc(said)}</b></p><ul class="plain">'
+                + "".join(f"<li>{esc(ln)}</li>" for ln in lines[:COMING])
+                + "</ul>"
+                + (f'<p class="soft">…and {more} more.</p>' if more > 0 else "")
+            )
+    body = "".join(parts) or (
+        "<p>Nothing dated in your files for the next two weeks, and nothing marked to do.</p>"
+    )
+    return f'<section class="card coming"><p class="kind">Coming up, and to do</p>{body}</section>'
+
+
+def coming_placeholder() -> str:
+    """Home's place for the coming-up card: filled after the page opens,
+    since the reports read the whole folder; without the page's script, a
+    link to it."""
+    return (
+        '<section class="card coming" data-load="/coming"><p class="kind">Coming up, and to '
+        'do</p><p><a href="/coming">What is coming up, and what is marked to do</a></p></section>'
+    )
+
+
+def project_link(folder: str) -> str:
+    return "/project?f=" + urllib.parse.quote(folder, safe="")
+
+
+def project_page(
+    box: Path, token: str, folder: str, note: tuple[str, str] = ("", "")
+) -> str:
+    """One project, to work in: whether an assistant can read the person's
+    files here now (Stop) or asks to (Allow); what is to do here, with a box
+    to add something for an assistant to do (it waits on the person's
+    Allow) and Drop; and what an assistant left on this project's shelf."""
+    at = project_link(folder)
+    parts = []
+    if note[0]:
+        parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
+    waits = runtime.call(box, "waiting", door="page").get("waiting", [])
+    known = runtime.grants_known(box)
+    grant_for = {e.get("seal"): e.get("for") for e in known.values()}
+    tasks = runtime.call(box, "tasks", door="page").get("tasks", [])
+    task_seal = {tid: e.get("seal") for tid, e in runtime.tasks_known(box).items()}
+    mine = {task_seal.get(t["id"]) for t in tasks if t.get("for") == folder}
+    for w in waits:  # what here waits on the person: a session asking, a task
+        if w.get("later"):
+            continue
+        if grant_for.get(w["seal"]) == folder or w["seal"] in mine:
+            parts.append(
+                card(box, token, w, at).replace('class="card"', 'class="card needs"', 1)
+            )
+    reading = [g for g in reading_now(box) if g.get("for") == folder]
+    parts.append(
+        '<section class="card"><p class="kind">Your assistant here</p>'
+        + (
+            "".join(
+                f"<p>A session can read your files here, since {esc(when(g['since']))}.</p>"
+                + '<div class="acts">' + button(token, "stop", g["seal"], "Stop", at=at) + "</div>"
+                for g in reading
+            )
+            or "<p>No assistant can read your files here now. When one working in this "
+            "folder asks, it shows up above.</p>"
+        )
+        + "</section>"
+    )  # fmt: skip
+    rows = []
+    for t in tasks:
+        if t.get("for") != folder or str(t.get("stands", "")).startswith("waiting"):
+            continue
+        done = t.get("stands") in ("done", "dropped") or t.get("stands", "").startswith(
+            "not given"
+        )
+        drop = "" if done else button(token, "task_drop", t["id"], "Drop", at=at)
+        rows.append(
+            ("<li class='done'>" if done else "<li>") + f"{esc(t.get('words', ''))}"
+            f'<br><span class="soft">{esc(t.get("stands", ""))}</span>'
+            + (f'<div class="acts">{drop}</div>' if drop else "")
+            + "</li>"
+        )
+    parts.append(
+        '<section class="card todo"><p class="kind">To do here</p>'
+        + (f'<ul class="plain">{"".join(rows)}</ul>' if rows else "<p>Nothing to do here yet.</p>")
+        + '<form method="post" action="/act" class="add">'
+        f'<input type="hidden" name="k" value="{esc(token)}">'
+        '<input type="hidden" name="act" value="task_add">'
+        f'<input type="hidden" name="for" value="{esc(folder)}">'
+        '<input type="text" name="subject" required maxlength="2000" autocomplete="off" '
+        'aria-label="Something for your assistant to do here" '
+        'placeholder="Something for your assistant to do here…">'
+        '<button type="submit">Add</button></form>'
+        '<p class="soft">It waits for your Allow; then an assistant working in this '
+        "project can take it up.</p></section>"
+    )  # fmt: skip
+    shelf = next((s for s in runtime.call(box, "shelves", door="page").get("shelves", [])
+                  if s.get("project") == folder), {})  # fmt: skip
+    items = "".join(
+        f'<li><a href="/shelf?f={urllib.parse.quote(folder, safe="")}&amp;name='
+        f'{urllib.parse.quote(i["name"], safe="")}">{esc(i["name"])}</a> '
+        f'<span class="soft">{esc(when(i.get("when", "")))}</span></li>'
+        for i in shelf.get("items", [])
+    )
+    parts.append(
+        '<section class="card shelf"><p class="kind">From your assistant</p>'
+        + (f'<ul class="plain">{items}</ul>' if items else
+           "<p>Nothing on this project’s shelf yet. What an assistant makes here "
+           "for you is kept on it.</p>")
+        + "</section>"
+    )  # fmt: skip
+    head = (
+        f'<div class="projecthead"><h1>{esc(Path(folder).name or folder)}</h1>'
+        f'<p class="soft">{esc(folder)}</p></div>'
+    )
+    return shell(box, token, "/project", parts, head)
+
+
+def shelf_page(box: Path, token: str, folder: str, name: str) -> str:
+    """One thing off a project's shelf: what an assistant wrote there, shown
+    as it is and said to be the assistant's, not the person's files."""
+    got = runtime.call(
+        box, "shelf_read", {"project": folder, "name": name}, door="page"
+    )
+    if got.get("state") != "taken":
+        body = f"<p>{esc(' '.join(x for x in (got.get('say'), got.get('next')) if x) or 'It isn’t on the shelf.')}</p>"  # fmt: skip
+    else:
+        body = (
+            '<p class="soft">An assistant wrote this in this project. It is its words, '
+            "not your files.</p>"
+            f"<pre>{esc(got.get('says', ''))}</pre>"
+        )
+    parts = [
+        f'<section class="card"><p class="kind">From your assistant</p><h2>{esc(name)}</h2>'
+        f'{body}<p><a href="{esc(project_link(folder))}">Back to {esc(Path(folder).name or folder)}</a></p></section>'
+    ]
+    return shell(
+        box, token, "/project", parts, f"<h1>{esc(Path(folder).name or folder)}</h1>"
     )
 
 
@@ -1736,7 +1999,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
     """Any page, whole: Home, the Workshop and the strip to go to, and a way
     to stop; on a Workshop page, its pages too. Then the page's name (or
     Home's own head), what it holds, and whose record it is."""
-    titles = {"/": "Home", **WORKSHOP}
+    titles = {"/": "Home", "/project": "Project", "/coming": "Coming up", **WORKSHOP}
     top = [("/", "Home"), ("/status", "Workshop"), ("/strip", "Strip")]
     here = "/status" if at in WORKSHOP else at
     nav = " · ".join(
@@ -2064,6 +2327,22 @@ def handler(box: Path, secret: str):
                                            "html": answer_card(asked, got)})  # fmt: skip
                 note, Page.note = Page.note, ("", "")
                 return self.say(200, page(box, secret, note, asked))
+            query = urllib.parse.parse_qs(url.query)
+            if url.path == "/coming":  # the reports read the whole folder: asked apart
+                self.server.last = time.monotonic()
+                if self.wants_json():
+                    return self.json(200, {"html": coming_card(box)})
+                return self.say(200, shell(box, secret, "/coming", [coming_card(box)]))
+            if url.path in ("/project", "/shelf"):
+                self.server.last = time.monotonic()
+                folder = query.get("f", [""])[0]
+                if not folder:
+                    return self.say(404, "404\n", "text/plain")
+                if url.path == "/shelf":
+                    name = query.get("n", query.get("name", [""]))[0]
+                    return self.say(200, shelf_page(box, secret, folder, name))
+                note, Page.note = Page.note, ("", "")
+                return self.say(200, project_page(box, secret, folder, note))
             if url.path not in PAGES:
                 return self.say(404, "404\n", "text/plain")
             self.server.last = time.monotonic()
@@ -2103,6 +2382,20 @@ def handler(box: Path, secret: str):
                 self.server.done = True
                 return self.say(200, "Closed. Whatever you didn't seal still waits. "
                                 "You can close this tab.\n", "text/plain")  # fmt: skip
+            if (
+                act == "task_add"
+            ):  # the person's own, for this project: it waits on them
+                folder = one.get("for", "")
+                got = runtime.call(
+                    box, "task", {"text": subject, "for": folder}, door="page"
+                )
+                if got.get("state") == "waiting":
+                    got = {"state": "task_added"}
+                said = note_of(got)
+                if self.wants_json():
+                    return self.json(200, {"said": said[0], "refused": bool(said[1])})
+                Page.note = said
+                return self.say(303, "", extra=(("Location", project_link(folder)),))
             if act == "decline" and one.get("sure") != "yes":
                 said = ("Nothing was done: tick the box beside Decline to "
                         "say you mean it; a decline is final.", "refused")  # fmt: skip
@@ -2111,7 +2404,11 @@ def handler(box: Path, secret: str):
             if self.wants_json():  # said in place, where it was clicked
                 return self.json(200, {"said": said[0], "refused": bool(said[1])})
             Page.note = said
-            at = one.get("at") if one.get("at") in PAGES else "/"
+            at = one.get("at", "")
+            if at.startswith("/project?f="):  # back to that project, its name made safe
+                at = project_link(urllib.parse.unquote(at[len("/project?f=") :]))
+            elif at not in PAGES:
+                at = "/"
             self.say(303, "", extra=(("Location", at),))
 
     return Page
