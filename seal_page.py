@@ -85,7 +85,8 @@ sys.path.insert(0, str(HERE))
 import runtime  # noqa: E402
 
 SUBJECT = re.compile(r"proposal:[0-9a-f]{64}")
-ACTS = ("seal", "decline", "later", "back", "stop", "turn_on", "turn_off")
+ACTS = ("seal", "seal_standing", "decline", "later", "back", "stop", "turn_on",
+        "turn_off")  # fmt: skip
 #: the one script the page runs: its own file, never a word inline
 APP_TAG = '<script src="/app.js" defer></script>'
 PAGES = ("/", "/strip", "/shared", "/status", "/promises", "/tools", "/hooks", "/hide")
@@ -1151,6 +1152,17 @@ def decide(box: Path, act: str, subject: str) -> dict:
             got = {**got, "grant": True}  # said as a session stopped, not a page
         return got
     at = runtime.helper_for(box)
+    if act == "seal_standing":  # one click, two seals: from now on, and this session
+        folder = next((e.get("for") for e in runtime.grants_known(box).values()
+                       if e.get("seal") == subject), None)  # fmt: skip
+        offer = offer_for(box, folder) if folder else ""
+        if not offer:
+            return {"state": "refused", "why": "there is no yes from now on offered "
+                    "for that session's project; it may still be allowed for itself"}  # fmt: skip
+        if at is not None:
+            return handed(box, at, "seal", offer, also=subject)
+        got = carried(box, "seal", offer)
+        return carried(box, "seal", subject) if got.get("state") == "sealed" else got
     if at is not None:  # the key in an account of its own, behind your word
         return handed(box, at, act, subject)
     return carried(box, act, subject)
@@ -1193,20 +1205,26 @@ def word_asked(what: str) -> str | None:
     return urllib.parse.unquote(got[7][2:])
 
 
-def handed(box: Path, at: Path, act: str, subject: str) -> dict:
+def handed(box: Path, at: Path, act: str, subject: str, also: str = "") -> dict:
     """A seal or a decline handed to the keyholder's helper with your word,
     asked for here and now. This account can't read the key, so nothing
-    here could carry it out; the helper does, exactly as `carried` would."""
+    here could carry it out; the helper does, exactly as `carried` would.
+    `also` is a second seal the same click said (a session, beside a yes
+    from now on for its project): one word, said once, for both."""
     got = runtime.call(box, "waiting", door="page")
     if got.get("state") == "refused":
         return got
     waits = {w["seal"]: w for w in got.get("waiting", [])}
-    if subject not in waits:
+    if subject not in waits or (also and also not in waits):
         return {"state": "refused", "why": "that isn't waiting on your seal"}
     w = waits[subject]
-    what = (f"{'Allow' if act == 'seal' else 'Decline'} this {shown_as(w)}"
-            f"{': ' + str(w['path']) if w.get('path') else ''}?\n\n"
-            "Type your word to say it is you.")  # fmt: skip
+    if also:
+        what = ("Allow assistant sessions in this project from now on, and this "
+                "one now?\n\nType your word to say it is you.")  # fmt: skip
+    else:
+        what = (f"{'Allow' if act == 'seal' else 'Decline'} this {shown_as(w)}"
+                f"{': ' + str(w['path']) if w.get('path') else ''}?\n\n"
+                "Type your word to say it is you.")  # fmt: skip
     word = word_asked(what)
     if word is None:
         return {"state": "refused",
@@ -1215,24 +1233,16 @@ def handed(box: Path, at: Path, act: str, subject: str) -> dict:
         pin = runtime.willow_pin.load(runtime.PIN)["commit"]
     except (OSError, ValueError, KeyError):
         pin = ""
-    asked = {"act": act, "seal": subject, "word": word, "pin": pin}
-    del word
+    back = None
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(120)
-            s.connect(str(at))
-            s.sendall((json.dumps(asked) + "\n").encode("utf-8"))
-            data = b""
-            while b"\n" not in data and len(data) < 65536:
-                more = s.recv(65536)
-                if not more:
-                    break
-                data += more
-        back = json.loads(data.decode("utf-8"))
-    except (OSError, ValueError):
-        back = None
+        for one in (subject, also) if also else (subject,):
+            back = helper_said(at, {"act": act, "seal": one, "word": word, "pin": pin})
+            if not isinstance(back, dict) or back.get("state") != (
+                "sealed" if act == "seal" else "declined"
+            ):
+                break
     finally:
-        asked.clear()
+        del word
     if not isinstance(back, dict) or back.get("state") not in (
         "sealed", "declined", "refused",
     ):  # fmt: skip
@@ -1240,6 +1250,28 @@ def handed(box: Path, at: Path, act: str, subject: str) -> dict:
                 "why": "the helper that seals with your key didn't answer; an "
                        "administrator can look at it (systemctl status)"}  # fmt: skip
     return back
+
+
+def helper_said(at: Path, asked: dict) -> dict | None:
+    """One request to the keyholder's helper, and its answer, or None. What
+    was asked, the word in it, is cleared as soon as it is sent."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(120)
+            s.connect(str(at))
+            s.sendall((json.dumps(asked) + "\n").encode("utf-8"))
+            asked.clear()
+            data = b""
+            while b"\n" not in data and len(data) < 65536:
+                more = s.recv(65536)
+                if not more:
+                    break
+                data += more
+        return json.loads(data.decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    finally:
+        asked.clear()
 
 
 def carried(box: Path, act: str, subject: str) -> dict:
@@ -1396,11 +1428,30 @@ def kind_of(w: dict) -> str:
         return "task"
     if path.startswith("skills/"):
         return "skill"
+    if path.startswith("grants/standing-"):
+        return "standing"
     if path.startswith("grants/"):
         return "grant"
     if path.startswith("shares/"):
         return "share"
     return "suggestion"
+
+
+def offer_for(box: Path, folder: str) -> str:
+    """The yes from now on offered for this folder and waiting, by its seal, or ""."""
+    owed = runtime.waiting_seals(box)
+    return next((e["seal"] for e in runtime.standings_known(box).values()
+                 if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
+
+
+def folded(box: Path, items: list) -> list:
+    """What waits, with a yes from now on left out while the session it was
+    offered beside still waits: it is a button on that session's card."""
+    asking = {g["for"] for g in runtime.grants_known(box).values()
+              if g.get("seal") in {w["seal"] for w in items if kind_of(w) == "grant"}}  # fmt: skip
+    offers = {e["seal"] for e in runtime.standings_known(box).values()
+              if e.get("for") in asking}  # fmt: skip
+    return [w for w in items if w["seal"] not in offers]
 
 
 def button(
@@ -1493,11 +1544,12 @@ def passages_shown(pv: dict) -> str:
 
 #: what is most at stake first: a session's yes lets a model read without
 #: asking again, then what leaves, then what is only kept
-ORDER = ("grant", "page", "share", "skill", "task", "report", "sentence",
-         "session", "note", "suggestion")  # fmt: skip
+ORDER = ("grant", "standing", "page", "share", "skill", "task", "report",
+         "sentence", "session", "note", "suggestion")  # fmt: skip
 #: each kind as the count line says it, one and many
 NAMED = {
     "grant": ("a session asking to read your files", "sessions asking to read your files"),
+    "standing": ("a project to allow from now on", "projects to allow from now on"),
     "page": ("a page to share", "pages to share"),
     "share": ("a package to send someone", "packages to send someone"),
     "skill": ("a skill to give a model", "skills to give a model"),
@@ -1663,9 +1715,17 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
         folder = next(
             (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
         )
+        n, offer = runtime.yeses(box, folder), offer_for(box, folder)
+        before = (f"You’ve allowed this project {'once' if n == 1 else f'{n} times'} "
+                  "before." if n else "")  # fmt: skip
+        if offer:
+            before += (" You can allow it from now on, so a session here isn’t "
+                       "asked about again until you stop it or its box’s stack "
+                       "changes.")  # fmt: skip
         body = (
             '<p class="kind">A session asking to read your files</p>'
             f"<h2>{esc(folder)}</h2>"
+            + (f'<p class="soft ladder">{esc(before.strip())}</p>' if before else "")
         )
         line = ("A yes lets this session read your files, withheld, until it ends. "
                 "You can stop it any time.")  # fmt: skip
@@ -1677,6 +1737,29 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 "given is on your shared page, and you can stop it there at any "
                 "time. It ends by itself when the session does.")  # fmt: skip
         sealing = "Allow for this session"
+    elif kind == "standing":
+        folder = next(
+            (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
+        )
+        n = runtime.yeses(box, folder)
+        body = (
+            '<p class="kind">A project you keep allowing</p>'
+            f"<h2>{esc(folder)}</h2>"
+            f'<p class="soft ladder">You’ve allowed a session here {esc(n)} '
+            f"time{'s' * (n != 1)}.</p>"
+        )
+        line = ("A yes lets every assistant session working in this folder read "
+                "your files, withheld, without asking you, until you stop it.")  # fmt: skip
+        more = ("You have said yes to sessions in this folder again and again, so "
+                "you are offered a yes from now on: each assistant session that "
+                "works here is let in when it starts, as if you had allowed it, "
+                "and is given what your files hold on what it asks, with names "
+                "and numbers withheld. Everything it is given is still on your "
+                "shared page. Stop ends it for every session. It also ends by "
+                "itself when the stack beside your box changes, and you are asked "
+                "again. Saying no, or Not now, changes nothing: you are offered "
+                "it again after three more yeses.")  # fmt: skip
+        sealing = "Allow from now on"
     else:
         note = str(w.get("path", "")).startswith("captured/note-")
         kind_said = "A note to keep" if note else "A suggestion"
@@ -1696,6 +1779,11 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
     acts = (
         '<div class="acts">'
         + button(token, "seal", subject, sealing, at=at)
+        + (
+            button(token, "seal_standing", subject, "Allow from now on", at=at)
+            if kind == "grant" and offer_for(box, folder)
+            else ""
+        )  # fmt: skip
         + button(token, "later", subject, "Not now", at=at)
         + button(
             token, "decline", subject, "Decline", "final: never offered again", at=at
@@ -1757,7 +1845,7 @@ def page(
     if refused:
         say = " ".join(x for x in (got.get("say"), got.get("next")) if x)
         parts.append(f'<section class="card note refused">{esc(say)}</section>')
-    items = got.get("waiting", [])
+    items = folded(box, got.get("waiting", []))
     now = sorted((w for w in items if not w.get("later")),
                  key=lambda w: ORDER.index(shown_as(w)))  # fmt: skip
     aside = [w for w in items if w.get("later")]
@@ -1914,9 +2002,11 @@ def project_page(
     parts = []
     if note[0]:
         parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
-    waits = runtime.call(box, "waiting", door="page").get("waiting", [])
+    waits = folded(box, runtime.call(box, "waiting", door="page").get("waiting", []))
     known = runtime.grants_known(box)
     grant_for = {e.get("seal"): e.get("for") for e in known.values()}
+    grant_for.update({e["seal"]: e.get("for")
+                      for e in runtime.standings_known(box).values()})  # fmt: skip
     tasks = runtime.call(box, "tasks", door="page").get("tasks", [])
     task_seal = {tid: e.get("seal") for tid, e in runtime.tasks_known(box).items()}
     mine = {task_seal.get(t["id"]) for t in tasks if t.get("for") == folder}
@@ -2031,13 +2121,32 @@ def reading_card(box: Path, token: str) -> str:
     """Who can read the person's files now: each session they let in, by
     its project folder, with Stop. Said plainly when there is none."""
     now = reading_now(box)
-    if not now:
+    ever = from_now_on(box)
+    if not now and not ever:
         return (
             '<section class="card"><p class="kind">Who can read your files now</p>'
             "<p>No assistant can read your files right now. One that asks shows "
             "up at the top of this page.</p></section>"
         )
-    rows = "".join(
+    # a project allowed from now on first, as one row with one Stop: the
+    # sessions let in by it are counted in that row, not each listed
+    rows = ""
+    for s in ever:
+        under = sum(1 for g in now if g["seal"] == s["seal"])
+        reading = (f" {under} session{'s' * (under != 1)} reading now."
+                   if under else " No session is reading now.")  # fmt: skip
+        rows += (
+            f'<li class="ever" data-folder="{esc(s["for"])}">'
+            f"<b>{esc(Path(s['for']).name or s['for'])}</b> "
+            f'<span class="soft">{esc(s["for"])}</span><br>'
+            f"<b>Allowed from now on</b>, since {esc(when(s['since']))}: each "
+            f"assistant session that works here is let in without asking you.{reading}"
+            '<div class="acts">'
+            + button(token, "stop", s["seal"], "Stop from now on")
+            + "</div></li>"
+        )
+    standing = {s["seal"] for s in ever}
+    rows += "".join(
         f'<li data-folder="{esc(g["for"])}"><b>{esc(Path(g["for"]).name or g["for"])}</b> '
         f'<span class="soft">{esc(g["for"])}</span><br>'
         f"An assistant session working in this folder, since {esc(when(g['since']))}. "
@@ -2047,12 +2156,20 @@ def reading_card(box: Path, token: str) -> str:
         + button(token, "stop", g["seal"], "Stop")
         + "</div></li>"
         for g in now
+        if g["seal"] not in standing
     )
     n = len(now)
+    said = f"{n} session{'s' * (n != 1)}" if n else "No session right now"
     return (
         '<section class="card"><p class="kind">Who can read your files now</p>'
-        f'<h2>{n} session{"s" * (n != 1)}</h2><ul class="plain">{rows}</ul></section>'
+        f'<h2>{said}</h2><ul class="plain">{rows}</ul></section>'
     )
+
+
+def from_now_on(box: Path) -> list[dict]:
+    """The projects the person allowed from now on, and still allows."""
+    got = runtime.call(box, "grants", door="page")
+    return [s for s in got.get("from_now_on", []) if s.get("stands") == "open"]
 
 
 def lately_card(box: Path) -> str:
@@ -2079,6 +2196,7 @@ def state_print(box: Path) -> str:
     seen = {
         "waits": sorted(f"{w.get('seal')}:{bool(w.get('later'))}" for w in waits),
         "reading": sorted(g["seal"] for g in reading_now(box)),
+        "ever": sorted(s["seal"] for s in from_now_on(box)),
         "left": len(left_lately(box)),
     }
     return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:16]
@@ -2090,7 +2208,7 @@ def strip(box: Path) -> str:
     a click on it opens Home."""
     got = runtime.call(box, "waiting", door="page")
     refused = got.get("state") == "refused"
-    now = [w for w in got.get("waiting", []) if not w.get("later")]
+    now = [w for w in folded(box, got.get("waiting", [])) if not w.get("later")]
     said = [headline(now, refused).rstrip(".")]
     if not refused:
         n = len(reading_now(box))

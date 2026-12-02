@@ -1496,6 +1496,7 @@ def stop(box: Path, subject: str) -> dict:
         subject not in scopes(box)
         and subject not in skill_seals(box)
         and subject not in grant_seals(box)
+        and subject not in standing_seals(box)
         and subject not in share_seals(box)
     ):
         return {
@@ -3676,8 +3677,19 @@ def grant_ask(box: Path, where, session) -> dict:
     if gid in known and not known[gid].get("ended"):
         if granted(box, where, session):
             return {"state": "granted", "grant": gid, "for": folder}
-        if known[gid]["seal"] in waiting_seals(box):
-            return {"state": "waiting", "seal": known[gid]["seal"], "grant": gid}
+        owed = waiting_seals(box)
+        if known[gid]["seal"] in owed:
+            offer = next((e["seal"] for e in standings_known(box).values()
+                          if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
+            return {"state": "waiting", "seal": known[gid]["seal"], "grant": gid,
+                    **({"offer": offer} if offer else {})}  # fmt: skip
+    sid = standing_for(box, folder)
+    if sid:  # the person said yes from now on here: not asked again
+        known[gid] = {"seal": standings_known(box)[sid]["seal"], "standing": sid,
+                      "for": folder, "session": session.strip(),
+                      "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
+        (state(box) / "grants.json").write_text(json.dumps(known, sort_keys=True))
+        return {"state": "granted", "grant": gid, "for": folder, "standing": True}
     asked = asked_of_kernel(box, f"grant {gid}")
     if asked.get("state") == "refused":
         return asked
@@ -3697,8 +3709,122 @@ def grant_ask(box: Path, where, session) -> dict:
     (state(box) / "grants.json").write_text(json.dumps(known, sort_keys=True))
     if subject not in waiting_seals(box):  # sealed before, for this same session
         return {"state": "granted", "grant": gid, "for": folder}
+    offer = standing_offer(box, folder)
     ask_here(box, subject)
-    return {"state": "waiting", "seal": subject, "grant": gid}
+    return {"state": "waiting", "seal": subject, "grant": gid,
+            **({"offer": offer} if offer else {})}  # fmt: skip
+
+
+# ── the ladder: asked once, answered; twice, noticed; three times, offered ──
+# willow-bot's repetition ladder, and Willow's asked-again, on the person's
+# yeses (the owner's ruling, 2026-12-01: "the parts where the system learns
+# from the user and stops asking so much", counting "just the yeses per box
+# for now"). Each yes a session was given in a folder counts; a decline never
+# does. The third, and every third after, offers a yes from now on for that
+# folder, sealed by the person like any other and ended by Stop. Offering is
+# all the runtime does: the yes stays theirs.
+LADDER = 3
+
+
+def standings_known(box: Path) -> dict:
+    """Every yes-from-now-on offered here: its id → its seal, folder and stack."""
+    f = state(box) / "standing.json"
+    try:
+        doc = json.loads(f.read_text()) if f.exists() else {}
+    except ValueError:
+        doc = {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def stack_print(box: Path) -> str:
+    """The fingerprint of the stacks beside the box (each *.md there, by name
+    and words): a yes from now on was given for the box as it was then made,
+    and is asked again once its stacks change."""
+    h = hashlib.sha256()
+    for f in sorted(box.parent.glob("*.md")):
+        try:
+            h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+        except OSError:
+            continue
+    return h.hexdigest()[:16]
+
+
+def yeses(box: Path, folder: str) -> int:
+    """How many sessions the person said yes to in this folder, each its own
+    seal on the record. One let in by a yes from now on isn't counted again."""
+    done = seals_settled(box)
+    return sum(1 for e in grants_known(box).values()
+               if e.get("for") == folder and not e.get("standing")
+               and done.get(e.get("seal")) == "seal")  # fmt: skip
+
+
+def standing_data(folder: str, stack: str, n: int, k: int = 0) -> str:
+    """The words a yes from now on seals. k is how many were offered here
+    before, so each offer is its own and an old seal never stands for it."""
+    return (f"for: {folder}\nfrom now on: every session working here\n"
+            f"stack: {stack}\nafter yeses: {n}\n"
+            + (f"offered before: {k}\n" if k else ""))  # fmt: skip
+
+
+def standing_for(box: Path, folder: str) -> str:
+    """The yes from now on that stands for this folder, by its id, or "":
+    sealed (the kernel says so, by that seal, in those words), not stopped,
+    and the box's stacks as they were when it was given."""
+    off, stack = stopped(box), stack_print(box)
+    for sid, e in standings_known(box).items():
+        if e.get("for") != folder or e.get("seal") in off or e.get("stack") != stack:
+            continue
+        doc = asked_of_kernel(box, f"standing {sid}")
+        data = standing_data(folder, stack, e.get("after", 0), e.get("before", 0))
+        if (doc.get("state") == "sealed" and doc.get("by") == e["seal"]
+                and doc.get("answer") == data):  # fmt: skip
+            return sid
+    return ""
+
+
+def standing_offer(box: Path, folder: str) -> str:
+    """Offer a yes from now on here when this is the third yes, or every
+    third after, and none is offered and waiting already: its seal, or ""."""
+    n, known, owed = yeses(box, folder), standings_known(box), waiting_seals(box)
+    if n < LADDER - 1 or (n + 1) % LADDER:
+        return ""
+    waits = next((e["seal"] for e in known.values()
+                  if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
+    if waits:
+        return waits
+    stack, done = stack_print(box), seals_settled(box)
+    # one offer for each three yeses: stopped, declined or let be, the next
+    # waits for three more. Only a yes the person gave, ended by their stacks
+    # changing rather than by them, is offered again at once.
+    if any(e.get("for") == folder and e.get("after") == n
+           and not (e.get("stack") != stack and done.get(e.get("seal")) == "seal"
+                    and e.get("seal") not in stopped(box))
+           for e in known.values()):  # fmt: skip
+        return ""
+    k = sum(1 for e in known.values() if e.get("for") == folder)
+    data = standing_data(folder, stack, n, k)
+    sid = hashlib.sha256(data.encode()).hexdigest()[:12]
+    if asked_of_kernel(box, f"standing {sid}").get("state") == "refused":
+        return ""
+    prop = {"path": f"grants/standing-{sid}.md", "data": data, "cites": [],
+            "claim": f"every session working in {Path(folder).name} may read from "
+                     "your files from now on, without asking you"}  # fmt: skip
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "suggestions.jsonl"
+        f.write_text(json.dumps(prop) + "\n")
+        run = willow("kernel.py", "propose", "--box", str(box), "--file", str(f))
+    subject = next((w for w in run.stdout.split() if w.startswith("proposal:")), None)
+    if run.returncode == 2 or "refused" in run.stdout or subject is None:
+        return ""
+    known[sid] = {"seal": subject, "for": folder, "stack": stack, "after": n,
+                  "before": k,
+                  "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
+    (state(box) / "standing.json").write_text(json.dumps(known, sort_keys=True))
+    return subject
+
+
+def standing_seals(box: Path) -> dict:
+    return {e["seal"]: s for s, e in standings_known(box).items()}
 
 
 def ask_here(box: Path, subject: str) -> bool:
@@ -3756,6 +3882,10 @@ def standing(box: Path, where, session) -> str:
     entry = known.get(gid) if gid else None
     if not entry or entry.get("ended") or entry.get("seal") in stopped(box):
         return ""
+    if entry.get("standing"):  # let in by a yes from now on: that yes, still
+        return (
+            gid if standing_for(box, entry.get("for", "")) == entry["standing"] else ""
+        )
     doc = asked_of_kernel(box, f"grant {gid}")
     yes = (doc.get("state") == "sealed" and doc.get("by") == entry["seal"]
            and doc.get("answer") == data)  # fmt: skip
@@ -3824,8 +3954,21 @@ def grants_listed(box: Path) -> dict:
                   else "waiting on your seal" if e["seal"] in owed
                   else "declined" if done.get(e["seal"]) == "decline" else "open")  # fmt: skip
         out.append({"grant": gid, "for": e.get("for", ""), "seal": e["seal"],
-                    "since": e.get("ts", ""), "stands": stands})  # fmt: skip
-    return {"state": "listed" if out else "empty", "grants": out}
+                    "since": e.get("ts", ""), "stands": stands,
+                    "standing": bool(e.get("standing"))})  # fmt: skip
+    stack, ever = stack_print(box), []
+    for sid, e in sorted(
+        standings_known(box).items(), key=lambda kv: kv[1].get("ts", "")
+    ):
+        stands = ("stopped" if e["seal"] in off else "waiting on your seal" if e["seal"] in owed
+                  else "declined" if done.get(e["seal"]) == "decline"
+                  else "asks again: its stacks changed" if e.get("stack") != stack
+                  else "open" if done.get(e["seal"]) == "seal" else "not answered")  # fmt: skip
+        ever.append({"standing": sid, "for": e.get("for", ""), "seal": e["seal"],
+                     "since": e.get("ts", ""), "stands": stands,
+                     "yeses": yeses(box, e.get("for", ""))})  # fmt: skip
+    return {"state": "listed" if out or ever else "empty", "grants": out,
+            "from_now_on": ever}  # fmt: skip
 
 
 def context_granted(box: Path, question: str) -> dict:

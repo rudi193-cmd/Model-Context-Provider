@@ -126,7 +126,9 @@ def test_only_a_models_door_asks_and_only_the_persons_lists(box):
         assert call(box, "job", "ls", door=door)["code"] == "no_verb"
     for door in ("mcp", "hook", "guard", "nobody"):
         assert call(box, "grants", door=door)["code"] == "no_verb"
-    assert runtime.call(box, "grants", door="pipe") == {"state": "empty", "grants": []}
+    assert runtime.call(box, "grants", door="pipe") == {
+        "state": "empty", "grants": [], "from_now_on": []
+    }  # fmt: skip
 
 
 def test_a_session_start_asks_and_says_so_and_a_prompt_hook_is_not_let_in(box):

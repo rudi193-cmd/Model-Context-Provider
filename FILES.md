@@ -95,6 +95,7 @@ model-context-provider/
 │   ├── test_hooks_on.py                    the person's switch for the hooks: each on until turned off, the guard always
 │   ├── test_hosts.py                       the hosts table, pointed at the MCP door
 │   ├── test_index.py                       a question answered from an index of the folder, kept current
+│   ├── test_ladder.py                      three yeses in a project offer one from now on; Stop ends it
 │   ├── test_launch.py                      a Willow command run as python would, its compiled code kept
 │   ├── test_leave.py                       a page leaves only once sealed, whole
 │   ├── test_listed.py                      the resources and prompts a model's door lists

@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **It asks less once you keep saying yes.** The third time you allow a
+  session in the same project, and every third time after, its card also
+  offers **Allow from now on**. One click (and your word, where your key
+  is kept apart) allows this session and every later one there, without
+  asking you again. Who can read your files lists it, and Stop ends it for
+  every session. It also ends by itself when the stack beside your box
+  changes. A decline is never counted. Willow's ladder (asked once,
+  answered; twice, noticed; three times, offered), on your yeses.
 - **A project comes out as a card first.** Click a project on the orbit, or
   drag it onto Willow, and a small card says where it stands; pull it apart
   to work in it there, or Go in for its own room.

@@ -17,7 +17,19 @@ comes to check, first.
   its project folder and since when, with **Stop**. Stop is the runtime's
   `stop` on that session's grant: it can't read your files any more, a
   new session asks again, and no key is needed. A grant you declined is
-  never listed here.
+  never listed here. A project you allowed **from now on** is listed too,
+  with its own Stop, which ends it for every session there.
+- **Allow from now on.** The third time you allow a session in the same
+  project, and every third time after, the session's card says how many
+  times you have, and offers **Allow from now on** beside **Allow for this
+  session**. That one click seals two things: a yes for the project
+  (`grants/standing-ID.md`, its words naming the folder and the stacks
+  beside your box as they are now), and this session's own grant. Each
+  later session working there is let in when it starts, with nothing
+  proposed. It ends with Stop, or by itself when a stack beside your box
+  changes, and the next session is asked again. A decline is never
+  counted. Allowed for the session alone, the offer stays as its own card,
+  **A project you keep allowing**, until you answer it.
 - **What has left lately**: the last five lines of what has left, newest
   first, and a link to all of it on **What you've shared**.
 
