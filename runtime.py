@@ -226,6 +226,8 @@ def sent(box: Path, door: str, verb: str, got: dict) -> dict:
         row["to"] = got["to"]
     if got.get("by"):
         row["by"] = got["by"]
+    if verb in ("grant", "context") and got.get("box"):  # which of their boxes
+        row["box"] = got["box"]
     if got.get("report"):  # which report, by its name: never a line of it
         row["report"] = got["report"]
     if got.get("skill"):  # which skill, by its name: never a word of it
@@ -558,14 +560,15 @@ def shared(box: Path) -> dict:
     for r in log["rows"]:
         when = local_time(r["ts"])
         who = r.get("to") or FAR_SIDE.get(r["door"], f"the {r['door']} door")
+        yours = f"your box {r['box']}" if r.get("box") else "your files"
         if r["verb"] == "grant":
-            what = {"waiting": "asked to read your files in this session, waiting on your yes",
-                    "granted": "that you let this session read your files"}.get(
-                r["state"], f"asked to read your files: {r['state']}")  # fmt: skip
+            what = {"waiting": f"asked to read {yours} in this session, waiting on your yes",
+                    "granted": f"that you let this session read {yours}"}.get(
+                r["state"], f"asked to read {yours}: {r['state']}")  # fmt: skip
         elif r["verb"] == "context" and "page" in r and r.get("by") == "grant":
             where = r.get("places") or ["passages whose places weren't kept"]
-            what = ("what your files hold on its question, under the yes you gave "
-                    "its session: " + "; ".join(where))  # fmt: skip
+            what = (f"what {yours} hold{'s' * bool(r.get('box'))} on its question, "
+                    "under the yes you gave its session: " + "; ".join(where))  # fmt: skip
         elif r["verb"] == "report":
             name = r.get("report", "a")
             what = {"left": f"the {name} report, under the yes you gave its session",
@@ -1177,8 +1180,10 @@ PLAIN = {
                        "Name them first: provider share_person name=NAME key=KEY, with the key they gave you."),
     "no_grant": ("This session hasn't been let into your files, so nothing ran and nothing was given.",
                  "Say yes to it on your seal page (it shows as a session asking to read your files); it lasts until the session ends."),
-    "no_such_box": ("An assistant asked for a box of yours that isn't one you listed, so nothing was asked or given.",
+    "no_such_box": ("That isn't a box you listed, so nothing was asked or given.",
                     "Only the boxes in boxes.txt beside your record can be asked for; add one there if you mean it to be."),
+    "nothing_beside": ("There was nothing to ask beside each other, or too many places at once.",
+                       "Drop a card on one of your boxes, or one box on another: up to four places at once."),
     "job_refused": ("That job couldn't be run.",
                     "Nothing ran. The reason it gave says what to fix first: a job with a network line, a sandbox program that is missing (name a Python that has Kartikeya in kart-python beside your record), or a resource group that isn't running."),
     "no_such_job": ("That isn't a job this session queued.",
@@ -3831,6 +3836,56 @@ def box_said(b: Path) -> dict:
             "waits": waits}  # fmt: skip
 
 
+#: how many places one question is asked beside each other in, at most
+BESIDE_MOST = 4
+#: the person's own record, among the places asked beside each other
+HERE_SAID = "@"
+
+
+def beside(box: Path, arg) -> dict:
+    """The person's own question asked of several places beside each other
+    (mockup 10: drop a card on another and they are asked beside): their
+    record (HERE_SAID) and their own boxes by name, each by the kernel's
+    bite, each answer kept apart, and a place that holds nothing said as
+    0. By code alone: no model is asked, nothing is sent or written down
+    but the boxes' indexes, kept beside this box."""
+    arg = arg if isinstance(arg, dict) else {}
+    question = str(arg.get("question") or "").strip()[:500]
+    named = arg.get("boxes")
+    named = [str(n).strip() for n in named if str(n).strip()] if isinstance(named, list) else []  # fmt: skip
+    named = list(dict.fromkeys(named))
+    if not named:
+        return {"state": "refused", "code": "nothing_beside",
+                "why": "no place to ask: your record (@) or a box of yours by name"}  # fmt: skip
+    if len(named) > BESIDE_MOST:
+        return {"state": "refused", "code": "nothing_beside",
+                "why": f"at most {BESIDE_MOST} places are asked beside each other"}  # fmt: skip
+    places = []
+    for n in named:
+        b = None if n == HERE_SAID else box_named(box, n)
+        if n != HERE_SAID and b is None:
+            return {"state": "refused", "code": "no_such_box",
+                    "why": f"no box of yours named {n[:80]!r}"}  # fmt: skip
+        places.append((n, b))
+    if not question:  # the places, waiting for a question
+        return {"state": "asking", "question": "",
+                "beside": [{"place": n, "passages": [], "found": 0} for n, _ in places]}  # fmt: skip
+    out = []
+    for n, b in places:
+        got = ask_own(box, question) if b is None else read_box(box, b, question)
+        if got.get("state") == "refused":
+            return got
+        served = [{"where": str(s.get("where", "?")), "text": str(s.get("text", ""))}
+                  for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
+        out.append({"place": n, "passages": served, "found": len(served)})
+    held = sum(p["found"] for p in out)
+    return {
+        "state": "populated" if held else "empty",
+        "question": question,
+        "beside": out,
+    }
+
+
 def boxes_listed(box: Path) -> dict:
     """For the person: each box they listed, said as box_said says it, a
     project's own box before its parts."""
@@ -4122,6 +4177,15 @@ def read_box(box: Path, b: Path, question: str) -> dict:
     if run.returncode == 2:
         return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
     return json.loads(run.stdout)
+
+
+def named_box(box: Path, arg, got: dict) -> dict:
+    """An answer about one of the person's boxes, said with the box's name,
+    so the record of what left says which box: never for a refusal of a
+    name that isn't one of theirs."""
+    named = arg.get("box") if isinstance(arg, dict) else None
+    b = box_named(box, named) if named else None
+    return {**got, "box": box_name(b)} if b is not None else got
 
 
 def context_model(box: Path, arg, where, session) -> dict:
@@ -5551,6 +5615,8 @@ VERBS = {
         "grants": lambda box, arg, **kw: grants_listed(box),
         # the boxes they set up to work from, as they listed them
         "boxes": lambda box, arg, **kw: boxes_listed(box),
+        # one question asked of several of their places beside each other
+        "beside": lambda box, arg, **kw: beside(box, arg),
         # sharing with another person: the identity, whom to send to, and
         # every send, receive and forward are the person's own
         # files to hand on: one matter in date order, and a feed of what
@@ -5645,9 +5711,9 @@ VERBS = {
         "propose": lambda box, arg, **kw: propose(box),
         "leave": lambda box, arg, **kw: leave_to_model(box),
         "answer": lambda box, arg, **kw: answer(box, str(arg)),
-        "context": lambda box, arg, **kw: context_model(
-            box, arg, kw.get("where"), kw.get("session")
-        ),
+        "context": lambda box, arg, **kw: named_box(
+            box, arg, context_model(box, arg, kw.get("where"), kw.get("session"))
+        ),  # fmt: skip
         "draft": lambda box, arg, **kw: draft(
             box, str(arg), kw.get("ask"), kw.get("door", "")
         ),
@@ -5668,11 +5734,15 @@ VERBS = {
         "feed": lambda box, arg, **kw: feed_to_model(box, arg, let_in(box, kw)),
         # the one yes of a session: asked for, or where it stands
         # one of the person's own boxes, by name ({"box": NAME}), or this folder
-        "grant": lambda box, arg, **kw: grant_ask(
+        "grant": lambda box, arg, **kw: named_box(
             box,
-            kw.get("where"),
-            kw.get("session"),
-            arg.get("box") if isinstance(arg, dict) else None,
+            arg,
+            grant_ask(
+                box,
+                kw.get("where"),
+                kw.get("session"),
+                arg.get("box") if isinstance(arg, dict) else None,
+            ),
         ),  # fmt: skip
         # a job in Kartikeya's sandbox over the folder, under that yes
         "job": lambda box, arg, **kw: job(box, arg, kw.get("where"), kw.get("session")),

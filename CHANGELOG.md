@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Ask beside each other.** Drop what you asked on one of your boxes, a
+  box on what you asked, or one box on another, and one question is asked
+  of each: your files and each box its own column, by file and line, and a
+  place that holds nothing says so, `Nothing here · 0`. Two boxes with no
+  question yet come out with a box to ask them; drop another box on the
+  card for another column, up to four. By code alone: no model is asked
+  and nothing is sent. Without the script it is `/beside?q=…&b=@&b=work`.
+- **What has left lately names the box** an assistant asked for or read.
 - **An assistant asks for a box of yours, the way it asks for a folder.**
   `grant` with `box` (`work`, `work/clients`) asks for one of the boxes
   you listed; your seal lets that session read that box alone, with

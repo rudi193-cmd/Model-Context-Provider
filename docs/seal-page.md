@@ -22,6 +22,14 @@ and prints the line to start the page on them.
   beside it and how many things wait on your seal there. Drag a box
   anywhere else and it stays there. The list is yours: a model's door has
   no verb for it.
+- **Ask beside each other**: drop what you asked on one of your boxes, a
+  box on what you asked, or one box on another. One question is asked of
+  each place, your files and each box its own column, and a place that
+  holds nothing says `Nothing here · 0` (mockup 10). Two boxes with no
+  question yet come out with a box to ask them; drop another box on the
+  card for another column, up to four. It is answered by the kernel's own
+  bite, by code: no model is asked, nothing is sent, and no row is written
+  in what left.
 
 - **Whether anything needs you**, before a word is read: a ring at the top,
   calm and green when nothing does ("Nothing needs you."), full and

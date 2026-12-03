@@ -224,7 +224,19 @@ li.project.box, .sat.boxsat { color: var(--ink); font-weight: 600;
 li.project.box::before, .sat.boxsat::before { border-radius: .1rem;
   background: var(--catkin); }
 li.project.box a { color: inherit; text-decoration: none; }
-.card.answer { border-left: .25rem solid var(--go); }
+.card.answer, .card.beside { border-left: .25rem solid var(--go); }
+/* one question asked of several places: each its own column; one that holds
+   nothing says 0, in the same place an answer would be */
+.card.beside .cols { display: grid; gap: .8rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .5rem 0; }
+.card.beside .col { border-top: 2px solid var(--catkin); padding-top: .3rem; min-width: 0; }
+.card.beside .col[data-place="@"] { border-top-color: var(--go); }
+.card.beside .col h3 { font-size: .85rem; margin: 0 0 .25rem; }
+.card.beside .none { color: var(--soft); font-style: italic; }
+.card.beside blockquote { margin: .2rem 0 .5rem; font-size: .85rem; }
+form.besideask { display: flex; gap: .4rem; margin-top: .4rem; }
+form.besideask input[name="q"] { flex: 1; min-width: 0; }
+.aim { outline: 2px dashed var(--catkin); outline-offset: 6px; }
 .flash { outline: 2px solid var(--catkin); outline-offset: 4px; }
 .card.pending { opacity: .8; }
 p.pending { color: var(--soft); font-style: italic; }
@@ -297,6 +309,12 @@ svg.sky { display: none; }
 #room .air.k-lately:not(.open) > ul.plain { display: block; }
 #room .air.k-lately:not(.open) ul.plain li:nth-child(n+3) { display: none; }
 #room .air:not(.open) blockquote.lead { max-height: 4.5em; overflow: hidden; }
+#room .card.air.beside { width: 420px; }
+#room .card.air.beside.open { width: 620px; }
+#room .air.beside:not(.open) > .cols { display: grid; }
+#room .air.beside:not(.open) > form.besideask { display: flex; }
+#room .air.beside:not(.open) .said.more { display: none; }
+#room .air.beside:not(.open) .col blockquote { max-height: 4.5em; overflow: hidden; }
 #room .air h2 { font-size: 1rem; }
 #room .air .says { font-size: .85rem; margin-top: .35rem; }
 #room .air .acts { margin-top: .5rem; padding-top: .5rem; gap: .5rem; }
@@ -436,6 +454,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       return "seal:" + (s ? s.value : "");
     }
     if (card.classList.contains("answer")) return "ask:" + ($("h2", card) || {}).textContent;
+    if (card.classList.contains("beside")) return "beside:" + card.dataset.q + "|" + card.dataset.places;
     var kind = ($(".kind", card) || {}).textContent || "";
     if (kind.indexOf("Who can read") === 0) return "reading";
     if (kind.indexOf("What has left") === 0) return "lately";
@@ -444,7 +463,8 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     return "card:" + kind;
   }
   function looksOf(slot) {
-    return slot.indexOf("seal:") === 0 ? "k-waits" : slot.indexOf("ask:") === 0 ? "k-answer"
+    return slot.indexOf("seal:") === 0 ? "k-waits"
+      : slot.indexOf("ask:") === 0 || slot.indexOf("beside:") === 0 ? "k-answer"
       : slot.indexOf("project:") === 0 ? "k-project"
       : slot === "reading" ? "k-reading" : slot === "lately" || slot === "coming" ? "k-lately" : "k-other";
   }
@@ -496,7 +516,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
 
     var where = el("div");
     where.id = "where";
-    where.textContent = "Click a project, or drag it onto Willow, to bring it out; Go in to work in it. Drag a card. Double-click one to pull it apart. Flick a card you only read to the edge. Nothing is allowed but by your click.";
+    where.textContent = "Click a project, or drag it onto Willow, to bring it out; Go in to work in it. Drag a card. Drop what you asked on a box, or one box on another, to ask them beside each other. Double-click one to pull it apart. Flick a card you only read to the edge. Nothing is allowed but by your click.";
     document.body.appendChild(where);
   }
 
@@ -617,6 +637,11 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     }
     cards.push(c);
     grab(c);
+    var bf = sec.classList.contains("beside") && $("form.besideask", sec);
+    if (bf) bf.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      askBeside(bf.elements.q.value.trim(), (sec.dataset.places || "").split("|").filter(Boolean), [sec]);
+    });
     var quiet = asideSlots[slot] !== undefined ? asideSlots[slot] : QUIET[slot];
     if (quiet && !waits) setAside(c, true, true);
     var air = cards.filter(function (o) { return !o.aside && !o.waits; });
@@ -737,17 +762,21 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
         s.style.top = oy + dy + "px";
       }
       $("#core").classList.toggle("near", over(ev));
+      aim(ev, s);
     });
     s.addEventListener("pointerup", function (ev) {
       if (!s.classList.contains("drag")) return;
       s.classList.remove("drag");
       $("#core").classList.remove("near");
+      aim(null);
       var n = nodes[keyOf(s)];
       if (n) n.drag = false;
       if (moved) {
         if (over(ev)) {
           openProject(s);
           if (n) n.held = null; // back to its own place on the orbit
+        } else if (besideDrop(s, ev)) {
+          if (n) n.held = null; // asked beside: back to its place
         } else if (n) {
           hold(n);
         }
@@ -762,6 +791,75 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
   function over(ev) {
     var r = $("#core").getBoundingClientRect();
     return ev.clientX >= r.left - 20 && ev.clientX <= r.right + 20 && ev.clientY >= r.top - 20 && ev.clientY <= r.bottom + 20;
+  }
+
+  // ── asked beside each other (mockup 10): drop what you asked on one of
+  // your boxes, a box on what you asked, or one box on another, and the
+  // one question is asked of each, each answer its own column. A place
+  // that holds nothing says 0. By code: no model is asked.
+  function placesOf(t) {
+    if (!t) return null;
+    if (t.classList.contains("sat")) {
+      var k = keyOf(t) || "";
+      return k.indexOf("box:") === 0 ? { q: "", places: [k.slice(4)] } : null;
+    }
+    if (t.classList.contains("beside")) {
+      return { q: t.dataset.q || "", places: (t.dataset.places || "").split("|").filter(Boolean) };
+    }
+    if (t.classList.contains("answer")) return { q: (($("h2", t) || {}).textContent) || "", places: ["@"] };
+    var f = t.dataset.folder || "";
+    if (t.classList.contains("project") && f.indexOf("box:") === 0) return { q: "", places: [f.slice(4)] };
+    return null;
+  }
+  function under(ev, self) {
+    var at = document.elementsFromPoint(ev.clientX, ev.clientY);
+    for (var i = 0; i < at.length; i++) {
+      if (self.contains(at[i])) continue;
+      var t = at[i].closest(".sat, section.card");
+      if (t && t !== self && !t.classList.contains("needs")) return t;
+    }
+    return null;
+  }
+  function joined(self, t) {
+    var a = placesOf(self), b = placesOf(t);
+    if (!a || !b) return null;
+    var places = b.places.concat(a.places).filter(function (p, i, all) { return all.indexOf(p) === i; });
+    places.sort(function (x, y) { return (y === "@") - (x === "@"); }); // your files first
+    return places.length > 1 ? { q: a.q || b.q, places: places } : null;
+  }
+  var aimed = null;
+  function aim(ev, self) { // the place it would be asked beside, lit while you hold it there
+    var t = ev ? under(ev, self) : null;
+    t = t && joined(self, t) ? t : null;
+    if (aimed === t) return;
+    if (aimed) aimed.classList.remove("aim");
+    aimed = t;
+    if (t) t.classList.add("aim");
+  }
+  function besideDrop(self, ev) {
+    var t = under(ev, self), j = t && joined(self, t);
+    if (!j) return false; // over nothing that can be asked: only a move
+    askBeside(j.q, j.places, [t, self].filter(function (e) { return e.classList.contains("beside"); }));
+    return true;
+  }
+  function askBeside(q, places, gone) {
+    var url = "/beside?q=" + encodeURIComponent(q || "")
+      + places.map(function (p) { return "&b=" + encodeURIComponent(p); }).join("");
+    fetch(url, { headers: { "X-Want": "json" }, credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (got) {
+        var sec = new DOMParser().parseFromString(got.html, "text/html").body.firstElementChild;
+        if (!sec) return;
+        cards.slice().forEach(function (c) { // the cards it grew from, and one asked the same
+          if ((gone || []).indexOf(c.el) < 0 && c.slot !== slotOf(sec)) return;
+          if (c.el.parentNode) c.el.parentNode.removeChild(c.el);
+          if (c.spine && c.spine.parentNode) c.spine.parentNode.removeChild(c.spine);
+          cards.splice(cards.indexOf(c), 1);
+        });
+        add(sec, true);
+        requestAnimationFrame(function () { requestAnimationFrame(layout); });
+      })
+      .catch(function () { toast("These couldn't be asked beside each other just now.", true); });
   }
 
   function showProject() {
@@ -841,15 +939,18 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       e.style.top = oy + dy + "px";
       trail.push([ev.clientX, ev.clientY, performance.now()]);
       if (trail.length > 6) trail.shift();
+      if (moved) aim(ev, e);
     });
-    e.addEventListener("pointerup", function () {
+    e.addEventListener("pointerup", function (ev) {
       if (!e.classList.contains("drag")) return;
       e.classList.remove("drag");
+      aim(null);
       if (!moved) {
         var t = performance.now();
         if (t - last < 400) { last = 0; pull(e); } else last = t;
         return;
       }
+      if (besideDrop(e, ev)) return; // dropped on a box, or a box's card
       var tn = performance.now();
       var recent = trail.filter(function (p) { return tn - p[2] < 90; });
       var a = recent[0] || trail[0], b = trail[trail.length - 1];
@@ -987,7 +1088,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       if (n.drag) return;
       var r = rest(n), fx = (r.x - n.x) * 0.02, fy = (r.y - n.y) * 0.02;
       list.forEach(function (o) { // the others push it away, harder close to
-        if (o === n) return;
+        if (o === n || o.drag) return; // the one in your hand doesn't: it can land on another
         var dx = n.x - o.x, dy = n.y - o.y, d = Math.hypot(dx, dy) || 1;
         var reach = 70 + 14 * (n.m + o.m);
         if (d < reach) { var f = (reach - d) / d * 0.06 * o.m; fx += dx * f; fy += dy * f; }
@@ -2212,6 +2313,56 @@ def answer_card(asked: str, got: dict) -> str:
     )
 
 
+#: passages a place shows on a card asked beside others, before it is pulled apart
+BESIDE_SHOWN = 3
+
+
+def beside_card(asked: str, places: list[str], got: dict) -> str:
+    """One question asked of several of the person's places beside each
+    other, each its own column: what it holds, by file and line, or that it
+    holds nothing (0). With no question yet, the places and a box to ask
+    them. By code, no model."""
+    keep = "|".join(places)
+    if got.get("state") == "refused":
+        said = " ".join(x for x in (got.get("say"), got.get("next")) if x)
+        return ('<section class="card beside" data-q="" data-places="">'
+                '<p class="kind">Asked beside each other · by code, no model</p>'
+                f"<p>{esc(said or 'It couldn’t be asked.')}</p></section>")  # fmt: skip
+    cols = ""
+    for p in got.get("beside", []):
+        name = p["place"]
+        head = "Your files" if name == runtime.HERE_SAID else f"Your box {name}"
+        if not asked:
+            body = ""
+        elif not p["found"]:
+            body = '<p class="none">Nothing here · 0</p>'
+        else:
+            body = (f'<p class="soft">{p["found"]} passage{"s" * (p["found"] != 1)}</p>'
+                    + "".join(
+                        f'<div class="said{" more" * (i >= BESIDE_SHOWN)}">'
+                        f'<p class="file">{esc(s["where"])}</p>'
+                        f"<blockquote>{esc(s['text'].strip())}</blockquote></div>"
+                        for i, s in enumerate(p["passages"][:ANSWERED])))  # fmt: skip
+        cols += f'<div class="col" data-place="{esc(name)}"><h3>{esc(head)}</h3>{body}</div>'
+    form = (
+        '<form class="besideask" method="get" action="/beside">'
+        + "".join(f'<input type="hidden" name="b" value="{esc(p)}">' for p in places)
+        + f'<input name="q" maxlength="500" value="{esc(asked)}" '
+        'placeholder="Ask these beside each other…" aria-label="Ask these beside each other">'
+        '<button type="submit">Ask</button></form>'
+    )
+    return (
+        f'<section class="card beside" data-q="{esc(asked)}" data-places="{esc(keep)}">'
+        '<p class="kind">Asked beside each other · by code, no model</p>'
+        + (
+            f"<h2>{esc(asked)}</h2>"
+            if asked
+            else "<h2>Ask these beside each other</h2>"
+        )
+        + f'<div class="cols">{cols}</div>{form}</section>'
+    )
+
+
 def coming_card(box: Path) -> str:
     """What is coming up and what is marked to do, from the person's files
     (Willow's coming-up and todo reports): "anything I'm about to forget?",
@@ -2559,6 +2710,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
     to stop; on a Workshop page, its pages too. Then the page's name (or
     Home's own head), what it holds, and whose record it is."""
     titles = {"/": "Home", "/project": "Project", "/box": "Box", "/coming": "Coming up",
+              "/beside": "Beside each other",
               **WORKSHOP}  # fmt: skip
     top = [("/", "Home"), ("/status", "Workshop"), ("/strip", "Strip")]
     here = "/status" if at in WORKSHOP else at
@@ -2893,6 +3045,16 @@ def handler(box: Path, secret: str):
                 if self.wants_json():
                     return self.json(200, {"html": coming_card(box)})
                 return self.say(200, shell(box, secret, "/coming", [coming_card(box)]))
+            if url.path == "/beside":  # one question, several places, by code
+                self.server.last = time.monotonic()
+                asked = query.get("q", [""])[0][:500]
+                places = query.get("b", [])[: runtime.BESIDE_MOST + 1]
+                got = runtime.call(box, "beside", {"question": asked, "boxes": places},
+                                   door="page")  # fmt: skip
+                card = beside_card(asked, places, got)
+                if self.wants_json():
+                    return self.json(200, {"html": card})
+                return self.say(200, shell(box, secret, "/beside", [card]))
             if url.path == "/box":  # one of the person's boxes, with its parts
                 self.server.last = time.monotonic()
                 name = query.get("p", [""])[0]

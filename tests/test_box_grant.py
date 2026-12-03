@@ -117,6 +117,18 @@ def test_the_ladder_counts_a_box_and_its_own_stack_asks_again(box, theirs):
     assert tool(box, "grant", session="s6", box="garden")["state"] == "waiting"
 
 
+def test_what_left_says_which_box(box, theirs):
+    got = tool(box, "grant", box="garden")
+    assert got["box"] == "garden"
+    seal(box, got["seal"])
+    assert tool(box, "context", question=FROST, box="garden")["box"] == "garden"
+    assert "box" not in tool(box, "grant", box="attic")  # not one of theirs
+    lines = "\n".join(runtime.shared(box)["lines"])
+    assert "asked to read your box garden in this session, waiting on your yes" in lines
+    assert "what your box garden holds on its question" in lines
+    assert "attic" not in lines
+
+
 def test_the_page_says_a_box_as_theirs_and_lights_it_while_it_is_read(box, theirs):
     got = tool(box, "grant", box="garden")
     html = seal_page.page(box, "tok")
