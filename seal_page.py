@@ -286,7 +286,8 @@ svg.sky { display: none; }
 #core .count { font-size: 1.5rem; font-weight: bold; line-height: 1.1; }
 #core.calm .count { display: none; }
 #core .sub { font-size: .75rem; color: var(--soft); }
-#room form.ask { position: absolute; z-index: 40; max-width: none; margin: 0; }
+/* above the boxes and Willow, under a card you put over it */
+#room form.ask { position: absolute; z-index: 8; max-width: none; margin: 0; }
 .sat { position: absolute; z-index: 3; touch-action: none; }
 .sat.part { font-size: .75rem; font-weight: normal; padding: .15rem .6rem; }
 .sat.drag { transition: none; z-index: 60; cursor: grabbing;
@@ -952,9 +953,10 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
       }
       if (besideDrop(e, ev)) return; // dropped on a box, or a box's card
       var tn = performance.now();
+      // a flick is still moving when it is let go: held still first, it is put down
       var recent = trail.filter(function (p) { return tn - p[2] < 90; });
-      var a = recent[0] || trail[0], b = trail[trail.length - 1];
-      var vx = (b[0] - a[0]) / Math.max(16, b[2] - a[2]);
+      var a = recent[0], b = trail[trail.length - 1];
+      var vx = recent.length > 1 ? (b[0] - a[0]) / Math.max(16, b[2] - a[2]) : 0;
       if (Math.abs(vx) > 1.1 && !c.waits) return setAside(c, true); // a flick
       c.ws = { x: e.offsetLeft, y: e.offsetTop };
       placed[c.slot] = c.ws;

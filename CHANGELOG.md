@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your box names stay on your machine.** A model that asks for a box
+  that isn't yours is now refused without being told the names of yours.
+  They say something of your life, and the model may not
+  be on your machine; the door can't tell, so it doesn't guess. An empty
+  `model-here` file beside your record says the model is here, and only
+  then the refusal names them, for a small local model that needs them.
+- **A card put over the ask box stays on top of it,** and a card dragged
+  and held still before it is let go is put down there, not flicked away.
 - **Ask beside each other.** Drop what you asked on one of your boxes, a
   box on what you asked, or one box on another, and one question is asked
   of each: your files and each box its own column, by file and line, and a

@@ -398,8 +398,15 @@ about 3,000.
 sealed by you, ended with the session or by Stop. Let in, `context` with
 the same `box` reads that box alone, withheld by your record's own words;
 your other boxes, and the session's folder, stay closed to it. A name that
-isn't one of yours is refused, and the refusal names the boxes there are,
-so a model can ask for the right one. The ladder counts your yeses for
+isn't one of yours is refused, and the refusal never names your boxes:
+their names say something of your life, and the model at this door may
+not be on your machine. This door can't tell where its model runs (the
+model is the client's), so it never guesses. Where it is on your machine,
+a small local model that needs the names to ask for the right box, put an
+empty file named `model-here` beside your record (`BOX.runtime/`): the
+refusal then names the boxes there are. Only you can put it there: a
+model's tools are refused writing beside your record. The line is the
+machine's edge, as willow-mcp's `consent.cloud_llm` draws it. The ladder counts your yeses for
 each box on its own, and a box allowed from now on asks again when the
 stacks beside that box change. Its index is kept beside your record, so
 nothing is written beside the box.

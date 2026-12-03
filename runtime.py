@@ -3675,17 +3675,33 @@ def grant_of(where, session, known: dict | None = None, key: str = "") -> tuple[
     return hashlib.sha256(data.encode()).hexdigest()[:12], folder, data
 
 
+def model_here(box: Path) -> bool:
+    """Whether the person said the model at these doors runs on this machine
+    (a file named model-here beside the box). The line is the machine's
+    edge: a model on it may be told the names of their boxes; one that
+    isn't, never. This door can't see where its model runs (the model is
+    the client's), so it is never guessed: only the person says it, in this
+    one place, and it is off until they do."""
+    return (state(box) / "model-here").exists()
+
+
 def box_key(box: Path, named) -> tuple[str, dict | None]:
-    """The grant key for one of the person's boxes by its name, or a refusal
-    that names the boxes there are. No name: ("", None), a folder's grant."""
+    """The grant key for one of the person's boxes by its name, or a refusal.
+    The refusal names the boxes there are only where the person said the
+    model is on this machine (model_here): their names say something of
+    their life, and a model elsewhere is never told them. No name: ("",
+    None), a folder's grant."""
     if named is None or named == "":
         return "", None
     b = box_named(box, named)
     if b is None:
-        there = ", ".join(box_name(p) for p in person_boxes(box)) or "none listed"
+        if model_here(box):
+            there = ", ".join(box_name(p) for p in person_boxes(box)) or "none listed"
+            said = f"(their boxes: {there})"
+        else:
+            said = "(ask the person which of their boxes they mean)"
         return "", {"state": "refused", "code": "no_such_box",
-                    "why": f"no box of the person's named {str(named)[:80]!r} "
-                           f"(their boxes: {there})"}  # fmt: skip
+                    "why": f"no box of the person's named {str(named)[:80]!r} {said}"}  # fmt: skip
     return BOX_KEY + str(b), None
 
 

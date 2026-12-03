@@ -5,6 +5,8 @@ own stacks changing asks again (the owner's ruling, 2026-12-01: "the boxes
 are more important than the repos ... the agent should ask for permission
 the same way")."""
 
+import json
+
 import pytest
 from test_leave import seal
 
@@ -73,16 +75,37 @@ def test_a_box_is_asked_for_by_its_name_and_read_once_the_person_says_yes(box, t
     )
 
 
-def test_only_a_box_the_person_listed_is_one_and_the_refusal_names_theirs(box, theirs):
+def test_only_a_box_the_person_listed_is_one_and_its_names_stay_on_the_machine(
+    box, theirs
+):
+    # the line is the machine's edge: by default a model is never told the
+    # names of their boxes, not even in a refusal
     got = tool(box, "grant", box="attic")
-    assert got["code"] == "no_such_box"
-    assert "garden, garden/seeds, kitchen" in got["why"]
+    assert got["code"] == "no_such_box" and "ask the person" in got["why"]
+    text = json.dumps(got)
+    assert not any(n in text for n in ("garden", "seeds", "kitchen"))
+    assert not any(n in json.dumps(tool(box, "context", question=FROST, box="attic"))
+                   for n in ("garden", "kitchen"))  # fmt: skip
+    # where the person says the model is on this machine, it is told them
+    (runtime.state(box) / "model-here").write_text("")
+    assert "garden, garden/seeds, kitchen" in tool(box, "grant", box="attic")["why"]
+    (runtime.state(box) / "model-here").unlink()
     for named in (str(theirs["garden"]), "../garden", "garden/../kitchen"):
         assert tool(box, "grant", box=named)["code"] == "no_such_box"
     # nothing is written beside their box: its index is kept beside this one
     seal(box, tool(box, "grant", box="kitchen")["seal"])
     assert tool(box, "context", question="bread", box="kitchen")["state"] == "left"
     assert not (theirs["kitchen"].parent / "box.runtime").exists()
+
+
+def test_only_the_person_says_the_model_is_here_never_a_models_tool(box, theirs):
+    at = runtime.state(box) / "model-here"
+    for name, given in (("Write", {"file_path": str(at), "content": ""}),
+                        ("Bash", {"command": f"touch {at}"})):  # fmt: skip
+        ev = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": "/work/a",
+              "tool_name": name, "tool_input": given}  # fmt: skip
+        assert runtime.call(box, "event", ev, door="guard")["state"] == "blocked"
+    assert not runtime.model_here(box)
 
 
 def test_without_a_box_grant_and_context_are_as_they_were(box, theirs):
