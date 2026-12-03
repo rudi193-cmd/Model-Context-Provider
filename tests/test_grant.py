@@ -131,7 +131,9 @@ def test_only_a_models_door_asks_and_only_the_persons_lists(box):
     }  # fmt: skip
 
 
-def test_a_session_start_asks_and_says_so_and_a_prompt_hook_is_not_let_in(box):
+def test_a_session_start_asks_and_says_so_and_its_prompts_are_given_what_it_may_have(
+    box,
+):
     start = {"hook_event_name": "SessionStart", "session_id": "s1", "cwd": "/work/a"}
     got = runtime.call(box, "event", start, door="guard")
     assert got["state"] == "handed" and "has asked to read" in got["says"]
@@ -140,10 +142,11 @@ def test_a_session_start_asks_and_says_so_and_a_prompt_hook_is_not_let_in(box):
     seal(box, owed["seal"])
     got = runtime.call(box, "event", start, door="guard")
     assert "has let this session read" in got["says"]
-    # the prompt hook asks at every prompt: it is never handed a grant's passages
-    # only that the files hold it, and that this session asked to be let in
-    assert call(box, "context", FROST, door="hook") == {"state": "populated", "asked": True}  # fmt: skip
-    assert call(box, "context", FROST)["state"] == "left"  # the model's own asking is
+    # the prompt hook does the looking (the owner, 2026-12-03): a session let
+    # in is given at each prompt what its own asking would give it
+    hooked = call(box, "context", FROST, door="hook")
+    assert hooked["state"] == "left" and hooked["by"] == "grant"
+    assert hooked["page"] == call(box, "context", FROST)["page"]
 
 
 def test_what_is_given_under_a_grant_is_withheld(box):

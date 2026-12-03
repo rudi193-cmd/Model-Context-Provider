@@ -14,11 +14,15 @@ here. Day to day there is one yes:
   your files hold on a question, with where each passage is from. `job`
   runs a shell job over your folder in a sandbox and gives what it printed.
   Names and numbers are withheld from both, and nothing waits on you.
-  It is given what it asks for: the prompt hook, which asks at every
-  prompt, still adds only a page you sealed for those words. When your
-  files hold something on a prompt and no page is sealed for it, the hook
-  tells a session that asked to be let in to use the `context` tool, and
-  any other that it is given none of it.
+  The prompt hook does the looking: at every prompt, a session you let in
+  is given what your files hold on it, withheld and framed as data, as
+  `context` would give it, so it has looked before it asks you anything.
+  It is the same lookup the hook already made at every prompt; checking
+  that your yes still stands and giving the passages withheld adds about a
+  third of a second (1.46 s to 1.82 s a prompt, on a large record). A session that asked and
+  isn't answered yet is told your files hold something and to use the
+  `context` tool once you say yes; any other is given only a page you
+  sealed for those words, or that it is given none of it.
 - **The rest of its tools answer the same way:**
 
   | Tool | Under that yes |

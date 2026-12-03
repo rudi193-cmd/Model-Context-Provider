@@ -4,6 +4,16 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The hook does the looking.** At every prompt, a session you let in is
+  given what your files hold on it, withheld and framed as data, as the
+  `context` tool gives it, so it has looked before it asks you anything,
+  rather than being told to go and look. It is the lookup the hook already
+  made at every prompt, with your yes checked: on a large record 1.46 s a
+  prompt before, 1.82 s now. A session still waiting on your yes writes
+  nothing on your record at a prompt.
+  Willow's pile-serve was measured for it and left out: kept in the
+  background over that record it took 14 s a question (its pile-rank,
+  0.5 s, found none of the same passages).
 - **Your box names stay on your machine.** A model that asks for a box
   that isn't yours is now refused without being told the names of yours.
   They say something of your life, and the model may not

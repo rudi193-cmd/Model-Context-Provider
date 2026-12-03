@@ -112,6 +112,7 @@ model-context-provider/
 │   ├── test_point.py                       the person shown their seal page in their own assistant, and nothing sealed by it
 │   ├── test_preview.py                     the page a scope would let leave, shown before the seal
 │   ├── test_promises.py                    what a model can never do, each with the test that holds it
+│   ├── test_prompt_given.py                the prompt hook gives a session you let in what your files hold, framed
 │   ├── test_read.py                        a read says whether the files hold a question, and no more
 │   ├── test_report.py                      a report of the person's files at a model's door
 │   ├── test_rows.py                        a row is written only when something happened

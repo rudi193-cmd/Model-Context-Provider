@@ -4114,17 +4114,40 @@ def grant_asked(box: Path, where, session) -> bool:
 
 
 def context_hooked(box: Path, question: str, where, session) -> dict:
-    """What a prompt hook is given: context(), and when the files hold the
-    question for a session that asked to be let in, that it did. The door
-    then says to ask with the context tool, which gives what that session
-    may have, rather than that nothing is given. No passage either way. A
-    person who turned prompt-context off is asked nothing at a prompt."""
+    """What a prompt hook is given. A session the person let in is given
+    what their files hold on the prompt, withheld, as the context tool
+    gives it, so it has looked before it asks the person anything (the
+    owner, 2026-12-03: the hook should be doing the looking). It is the
+    bite every prompt already ran, from the index kept beside the box: on
+    the owner's record the hook took 1.46 s a prompt, and 1.82 s with the
+    yes checked and the passages withheld and given. Willow's pile-serve was tried for it and
+    left out: kept in the background over that record its kernel rank took
+    14 s a question and its rungs 15 s, the same passages; its pile-rank
+    0.5 s, but none of the bite's three. Any other session: context(), the
+    page sealed for these words or whether the files hold it, and for one
+    that asked to be let in, that it did. A person who turned
+    prompt-context off is asked nothing at a prompt."""
     if not hooks_on(box)["prompt-context"]:
         return {"state": "off"}
+    asked = grant_asked(box, where, session)
+    # the kernel is asked for the yes only once there may be one: a grant
+    # still waiting on the person is seen as waiting beside the box, and no
+    # row is written on their record at each prompt to say so
+    if asked and not grant_waits(box, where, session) and granted(box, where, session):
+        return context_granted(box, question)
     got = context(box, question)
-    if got["state"] == "populated" and grant_asked(box, where, session):
+    if got["state"] == "populated" and asked:
         return {**got, "asked": True}
     return got
+
+
+def grant_waits(box: Path, where, session) -> bool:
+    """Whether this session's grant here still waits on the person's seal,
+    by what Willow says waits: nothing is written on the record."""
+    known = grants_known(box)
+    gid, _, _ = grant_of(where or "", session, known)
+    entry = known.get(gid) if gid else None
+    return bool(entry) and entry.get("seal") in waiting_seals(box)
 
 
 def granted(box: Path, where, session, named=None) -> bool:
@@ -4251,6 +4274,12 @@ def context_granted(box: Path, question: str, b: Path | None = None) -> dict:
             if got.get("state") != "refused"
             else got
         )
+    return granted_page(box, served)
+
+
+def granted_page(box: Path, served: list) -> dict:
+    """Passages given under a grant: withheld by this box's words, each by
+    where it is from. Can't be withheld: nothing leaves."""
     try:
         texts = withhold(box, [str(s.get("text", "")) for s in served])
     except RuntimeError as why:  # can't withhold: nothing leaves

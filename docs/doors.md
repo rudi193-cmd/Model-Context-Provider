@@ -45,7 +45,7 @@ next.
 |---|---|---|
 | `doors/pipe.py` | the person | one JSON request a line in, one answer a line out |
 | `doors/mcp.py` | a model | MCP over stdio, by hand: its tools, and [its resources and prompts](#listed-and-started-by-you); asks the client's model through sampling when the client offers it, and [shows the person their seal page](#your-seal-page-in-your-assistant) when the client shows links |
-| `doors/hook.py` | a model, through its host | Prompt hook (Claude Code, and `--host` for Gemini/Codex/OpenCode): the sealed page, or one line saying nothing is sealed; for a session that asked to be let in, one line pointing at the `context` tool instead. Cursor cannot inject; use MCP |
+| `doors/hook.py` | a model, through its host | Prompt hook (Claude Code, and `--host` for Gemini/Codex/OpenCode): the sealed page, or one line saying nothing is sealed; for a session you let in, what your files hold on the prompt, withheld and framed; for one that asked and waits, one line pointing at the `context` tool. Cursor cannot inject; use MCP |
 | `doors/guard.py` | a model, through its host | Claude Code's hooks around what the assistant does: before and after a tool call, at a turn's end, at a session's start, before a summary |
 | `doors/session.py` | the person | Session start/end: each session closed for one seal; at the next start the person is told what waits (Claude `systemMessage`, Cursor `user_message` + desktop notice). Cursor also nudges after this server's MCP tools |
 
