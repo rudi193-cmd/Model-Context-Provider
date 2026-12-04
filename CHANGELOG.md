@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your local models only while you're here.** The line to the models on
+  this machine opens with your lookups and closes with them: Ollama runs at
+  its own address while a session or your page keeps them ready, and is
+  stopped 30 minutes after the last lookup, or at Stop on Home. While it is
+  closed nothing on this machine can ask a local model, and the Provider
+  says so plainly. It takes Ollama's own service being turned off; until
+  then the line stays shut and says why.
 - **Your lookups kept ready.** A session starting, or your page opening,
   starts one process for your box that keeps your record checked (Willow's
   bite-serve), so a lookup doesn't read the whole record again: 0.61 s a

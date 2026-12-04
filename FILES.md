@@ -20,6 +20,7 @@ model-context-provider/
 ├── seal_page.py                            the seal page: the person's click carries out the kernel's seal, on this machine only
 ├── seal_prompt.py                          one question in a desktop dialog: the person's yes to a session
 ├── seal_helper.py                          the keyholder's helper: it seals when it hears the person's word
+├── model_line.py                           the line to this machine's models: Ollama runs while a session is, and stops after
 ├── set_up.py                               checks Willow, the record and the words, and prints what to paste into a client
 ├── demo.py                                 a demo person from Willow's demos, with the boxes they set up, to try it on
 ├── hosts.py                                the assistants that take an MCP server, and where each keeps its settings
@@ -104,6 +105,7 @@ model-context-provider/
 │   ├── test_listed.py                      the resources and prompts a model's door lists
 │   ├── test_local_model.py                 a model on this machine, held to the same check
 │   ├── test_lookups.py                     the lookup server: the same bite, started and stopped by the person's doors only
+│   ├── test_model_line.py                  the line opens with a session's lookups and closes when they stop
 │   ├── test_made.py                        a timeline of one matter, and a feed of what was sealed
 │   ├── test_modern.py                      the MCP door as 2026-07-28 has it: no handshake, asked again on a retry
 │   ├── test_pin.py                         the sent log's end, pinned where the runtime can't reach

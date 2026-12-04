@@ -2677,6 +2677,14 @@ def lookups_card(box: Path, token: str) -> str:
         + "</div></li>"
         for s in running
     )
+    line = runtime.line_state()
+    if line.get("state") == "open":
+        rows += (
+            f"<li><b>The line to your local models</b>, since "
+            f"{esc(when(line.get('since') or ''))}: open while one of these "
+            "runs, and closed with the last, so nothing can ask a model on "
+            "this machine while you're away.</li>"
+        )
     return (
         '<section class="card"><p class="kind">Kept ready on this machine</p>'
         f'<ul class="plain">{rows}</ul></section>'

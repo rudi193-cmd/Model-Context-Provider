@@ -815,6 +815,7 @@ def lookups_start(box: Path, at: Path | None = None) -> dict:
         os.path.exists(sock)
         and willow(BITE_SERVE, "status", "--at", sock).returncode == 0
     ):
+        line_start()
         return {"state": "running", "socket": sock}
     subprocess.Popen(
         [sys.executable, "-c", LAUNCH, BITE_SERVE, "serve", "--box", str(box),
@@ -822,6 +823,7 @@ def lookups_start(box: Path, at: Path | None = None) -> dict:
         cwd=WILLOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, start_new_session=True,
     )  # fmt: skip
+    line_start()
     return {"state": "started", "socket": sock}
 
 
@@ -858,6 +860,71 @@ def lookups_stop(which: str) -> dict:
         return {"state": "refused", "code": "no_lookups",
                 "why": "that lookup server isn't running"}  # fmt: skip
     return {"state": "stopped", "id": which}
+
+
+def lookups_alive() -> bool:
+    """Whether any lookup server answers now: a socket in the lookups folder
+    that takes a connection. Asks nothing of it, so it is cheap enough to
+    ask every few seconds."""
+    run_dir = lookups_dir()
+    if not run_dir or not os.path.isdir(run_dir):
+        return False
+    for name in os.listdir(run_dir):
+        if not (name.startswith("mcp-lookups-") and name.endswith(".sock")):
+            continue
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            try:
+                s.connect(os.path.join(run_dir, name))
+            except OSError:
+                continue
+            return True
+    return False
+
+
+#: where the line to this machine's models answers: Ollama's own address,
+#: so whatever asks Ollama asks the line, and nothing answers there while
+#: the line is closed. PROVIDER_LINE_AT names another (the tests do).
+LINE_AT = "127.0.0.1:11434"
+#: where the Linux installer keeps Ollama's models, read by the line's Ollama
+LINE_MODELS = "/usr/share/ollama/.ollama/models"
+
+
+def line_at() -> str:
+    return os.environ.get("PROVIDER_LINE_AT", LINE_AT)
+
+
+def line_state() -> dict:
+    """The line to this machine's models: open (its Ollama runs, since when
+    and at what address), or closed, and why, as model_line.py last said."""
+    run_dir = lookups_dir()
+    if not run_dir:
+        return {"state": "closed", "why": "no runtime folder"}
+    try:
+        doc = json.loads(Path(run_dir, "mcp-model-line.json").read_text())
+    except (OSError, ValueError):
+        return {"state": "closed", "why": "no session has opened it"}
+    if doc.get("state") == "open":
+        try:
+            os.kill(int(doc.get("pid", 0)), 0)
+        except (OSError, ValueError):
+            return {"state": "closed", "why": "it stopped"}
+    return doc
+
+
+def line_start() -> bool:
+    """Open the line to this machine's models while a session is: start
+    model_line.py, a program of its own that runs Ollama at the line's
+    address for as long as a lookup server answers, and stops it when the
+    last one goes (the session's idle end, or the person's Stop). One runs
+    at a time; a second start finds the first and leaves. Whether started."""
+    if not lookups_dir():
+        return False
+    try:
+        launch([sys.executable, str(HERE / "model_line.py")])
+    except OSError:
+        return False
+    return True
 
 
 def read(box: Path, question: str) -> dict:
@@ -1049,12 +1116,24 @@ def local_ask(url: str, model: str, timeout: float = 300):
 
 def the_local_model(box: Path):
     """The model the person named in model.json beside the box, {"url": ...,
-    "model": ...}, or None. Only a model on this machine."""
+    "model": ...}, or None. Only a model on this machine, and only through
+    the line: a model at the line's address while it is closed is refused
+    (LineClosed), not tried."""
     f = state(box) / "model.json"
     if not f.exists():
         return None
     doc = json.loads(f.read_text())
-    return local_ask(str(doc["url"]), str(doc["model"]))
+    url = str(doc["url"])
+    if (
+        urllib.parse.urlparse(url).netloc == line_at()
+        and line_state()["state"] != "open"
+    ):
+        raise LineClosed(line_state().get("why", "closed"))
+    return local_ask(url, str(doc["model"]))
+
+
+class LineClosed(Exception):
+    """The line to this machine's models is closed: no session holds it."""
 
 
 def models(box: Path) -> dict:
@@ -1075,6 +1154,9 @@ def draft(box: Path, question: str, ask=None, door: str = "") -> dict:
     if ask is None:
         try:
             ask = the_local_model(box)
+        except LineClosed as why:
+            return {"state": "refused", "code": "line_closed",
+                    "why": f"the line to this machine's models is closed: {why}"}  # fmt: skip
         except (OSError, ValueError, KeyError) as why:
             return {
                 "state": "refused",
@@ -1207,6 +1289,8 @@ PLAIN = {
                    "Take things off it: provider stored shelf lists them, and provider remove or provider archive takes them away. A shelf holds 200 things or 50 MB."),
     "not_on_shelf": ("There's nothing by that name on this project's shelf.",
                      "See what is there (shelf_list): each shows the name to ask for."),
+    "line_closed": ("The line to the models on this machine is closed, so no model was asked.",
+                    "It opens with a session, or your page, and closes 30 minutes after the last lookup or at Stop on Home. Start a session and ask again."),
     "no_lookups": ("That lookup server isn't running, so there was nothing to stop.",
                    "Look at Home again: it lists the ones running now, each with its own Stop."),
     "no_report": ("That isn't a report this makes.",
@@ -2414,6 +2498,7 @@ PERSONS_DOORS = {
     HERE / "seal_page.py": "the seal page",
     HERE / "seal_prompt.py": "the seal prompt",
     HERE / "seal_helper.py": "the seal helper",
+    HERE / "model_line.py": "the line to this machine's models",
 }
 #: the command set_up.py saves for the person's door (`--write command`)
 PERSONS_COMMAND = "provider"

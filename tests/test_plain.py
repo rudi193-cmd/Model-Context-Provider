@@ -78,6 +78,11 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
             '{"url": "https://far.example/v1", "model": "m"}'
         )
         return runtime.call(box, "draft", FROST, door="pipe")
+    if code == "line_closed":  # a model at the line's address, no session holding it
+        (runtime.state(box) / "model.json").write_text(
+            json.dumps({"url": f"http://{runtime.line_at()}/v1", "model": "m"})
+        )
+        return runtime.call(box, "draft", FROST, door="pipe")
     if code == "model_failed":
         sealed(box)
         (runtime.state(box) / "model.json").write_text(

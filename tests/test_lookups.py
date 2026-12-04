@@ -6,6 +6,7 @@ is no server, and the bite is as it was."""
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -23,15 +24,46 @@ pytestmark = pytest.mark.skipif(
 DOOR = Path(__file__).resolve().parents[1] / "doors" / "session.py"
 
 
+#: a stand-in for `ollama serve`: answers at OLLAMA_HOST until stopped
+FAKE_OLLAMA = """#!{python}
+import os, signal, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+host, port = os.environ["OLLAMA_HOST"].rsplit(":", 1)
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"Ollama is running")
+    def log_message(self, *a): pass
+signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+HTTPServer((host, int(port)), H).serve_forever()
+"""
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 @pytest.fixture
 def run_dir(monkeypatch):
     """A runtime folder of the test's own, with a short path, and every
-    server started in it stopped after."""
+    server started in it stopped after. A lookup server opens the line to
+    the models, so a stand-in ollama is first on PATH and the line is at a
+    free port: a test never starts the machine's own."""
     with tempfile.TemporaryDirectory(prefix="lk") as d:
         monkeypatch.setenv("PROVIDER_LOOKUPS", d)
+        fake = Path(d) / "bin" / "ollama"
+        fake.parent.mkdir()
+        fake.write_text(FAKE_OLLAMA.format(python=sys.executable))
+        fake.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
+        monkeypatch.setenv("PROVIDER_LINE_AT", f"127.0.0.1:{free_port()}")
         yield Path(d)
         for s in runtime.lookups_running():
             runtime.lookups_stop(s["id"])
+        line = runtime.line_state()
+        if line["state"] == "open":
+            os.kill(int(line["pid"]), signal.SIGTERM)
 
 
 def answering(box: Path, wait: float = 15) -> str:
