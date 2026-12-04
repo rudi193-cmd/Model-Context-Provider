@@ -231,6 +231,20 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         )
     if code == "no_report":
         return runtime.call(box, "report", "horoscope", door="mcp")
+    if code in ("no_folder", "desk_full", "not_on_desk", "not_a_file"):
+        monkeypatch.setenv("HOME", str(box.parent))
+        if code == "no_folder":
+            return runtime.call(box, "desk_add", "/", door="page")
+        if code == "not_on_desk":
+            return runtime.call(box, "desk_drop", str(box.parent), door="page")
+        if code == "not_a_file":
+            runtime.call(box, "desk_add", str(box.parent), door="page")
+            asked = {"path": str(box.parent), "question": "frost", "model": True}
+            return runtime.call(box, "desk_ask", asked, door="page")
+        for i in range(runtime.DESK_MOST):
+            (box.parent / f"d{i}").mkdir(exist_ok=True)
+            runtime.call(box, "desk_add", str(box.parent / f"d{i}"), door="page")
+        return runtime.call(box, "desk_add", str(box.parent), door="page")
     if code in (
         "no_source",
         "source_too_big",

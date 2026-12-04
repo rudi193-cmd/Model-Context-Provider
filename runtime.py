@@ -1026,18 +1026,25 @@ def project_of(real: Path, path: str = "", own: bool = True) -> str:
     return real.parent.name
 
 
-def source_said(box: Path, where: str, text: str | None = None) -> dict:
+def source_said(box: Path, where: str, text: str | None = None,
+                found: tuple | None = None) -> dict:  # fmt: skip
     """A passage's place in plain words: the project, the file's own title,
     what the line sits under, and when the file last changed, read from the
-    file where it lives. `where` is kept, as the place a model cites."""
-    m = SOURCE_WHERE.fullmatch(str(where or ""))
+    file where it lives. `where` is kept, as the place a model cites. A file
+    on the desk comes `found` (its real path, that it is the file itself,
+    and the line)."""
     out = {"where": str(where or "")}
-    if not m:
-        return out
-    real, own = real_of(box, m["path"])
-    if real is None:
-        return out
-    line = int(m["line"] or 1)
+    if found is not None:
+        real, own, line = found
+        m = {"path": ""}
+    else:
+        m = SOURCE_WHERE.fullmatch(str(where or ""))
+        if not m:
+            return out
+        real, own = real_of(box, m["path"])
+        if real is None:
+            return out
+        line = int(m["line"] or 1)
     try:
         if text is None:
             if real.stat().st_size > SOURCE_MOST:
@@ -1087,10 +1094,22 @@ def source_open(box: Path, where) -> dict:
     """A passage's file, to read and change on the person's page: its words,
     said as source_said says it, and a fingerprint of the words as opened,
     so a save over a file changed since is refused. Only the person's."""
-    if isinstance(where, dict):
-        where = where.get("where", "")
-    m = SOURCE_WHERE.fullmatch(str(where or ""))
-    real, own = real_of(box, m["path"]) if m else (None, False)
+    found = None
+    if isinstance(where, dict) and where.get("desk"):
+        real = on_desk(box, str(where["desk"]))
+        try:
+            line = max(int(where.get("line") or 1), 1)
+        except (TypeError, ValueError):
+            line = 1
+        own, where = True, str(real or "")
+        found = (real, True, line)
+        if real is not None and not real.is_file():
+            real = None
+    else:
+        if isinstance(where, dict):
+            where = where.get("where", "")
+        m = SOURCE_WHERE.fullmatch(str(where or ""))
+        real, own = real_of(box, m["path"]) if m else (None, False)
     if real is None:
         return {"state": "refused", "code": "no_source",
                 "why": "that isn't a file your box holds"}  # fmt: skip
@@ -1102,7 +1121,7 @@ def source_open(box: Path, where) -> dict:
     except OSError as why:
         return {"state": "refused", "code": "no_source", "why": str(why)}
     text = raw.decode("utf-8", "replace")
-    return {"state": "opened", **source_said(box, where, text), "text": text,
+    return {"state": "opened", **source_said(box, where, text, found), "text": text,
             "path": str(real), "writes": own and os.access(real, os.W_OK),
             "seen": hashlib.sha256(raw).hexdigest()}  # fmt: skip
 
@@ -1118,7 +1137,7 @@ def source_save(box: Path, arg) -> dict:
         arg.get("text"),
         str(arg.get("seen", "")),
     )
-    got = source_open(box, where)
+    got = source_open(box, arg if arg.get("desk") else where)
     if got["state"] != "opened":
         return got
     if got.get("own") and not got["writes"]:
@@ -1148,6 +1167,237 @@ def source_save(box: Path, arg) -> dict:
         return {"state": "refused", "code": "source_unsaved", "why": str(why)}
     return {"state": "saved", "file": got["file"],
             "seen": hashlib.sha256(text.encode()).hexdigest()}  # fmt: skip
+
+
+#: what the person brought onto their desk, beside the box: files, folders
+#: and boxes of theirs, each by where it lives
+DESK = "desk.json"
+#: the most things on the desk, and the most a folder's listing shows
+DESK_MOST = 60
+LISTED_MOST = 500
+
+
+def home_path(path: str) -> Path | None:
+    """A place in the person's own home folder, as it really is (links
+    followed), or None: the file browser and the desk go nowhere else."""
+    try:
+        real = Path(os.path.expanduser(str(path or "~"))).resolve()
+    except (OSError, RuntimeError):
+        return None
+    home = Path.home().resolve()
+    return real if real == home or home in real.parents else None
+
+
+def write_json(path: Path, doc) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".new")
+    tmp.write_text(json.dumps(doc, indent=1))
+    os.replace(tmp, path)
+
+
+def desk_of(box: Path) -> list[dict]:
+    try:
+        rows = json.loads((state(box) / DESK).read_text())
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("path"), str)]
+
+
+def on_desk(box: Path, path: str) -> Path | None:
+    """A file on the person's desk, or in a folder on it, as it really is;
+    None for anything else, so nothing else opens or saves by this way."""
+    real = home_path(path)
+    if real is None:
+        return None
+    for r in desk_of(box):
+        put = home_path(r["path"])
+        if put is not None and (real == put or put in real.parents):
+            return real
+    return None
+
+
+def files_listed(box: Path, arg) -> dict:
+    """One folder of the person's home, for their page's file browser: its
+    folders and files, folders first, hidden ones only when asked, each
+    with its size and when it changed. Only the person's; nothing is read
+    but names and sizes."""
+    arg = arg if isinstance(arg, dict) else {"dir": arg}
+    here = home_path(str(arg.get("dir") or "~"))
+    if here is None or not here.is_dir():
+        return {"state": "refused", "code": "no_folder",
+                "why": "that isn't a folder in your home"}  # fmt: skip
+    hidden = bool(arg.get("hidden"))
+    rows = []
+    try:
+        with os.scandir(here) as it:
+            for e in it:
+                if e.name.startswith(".") and not hidden:
+                    continue
+                try:
+                    st = e.stat()
+                    folder = e.is_dir()
+                except OSError:
+                    continue
+                rows.append({"name": e.name, "path": str(here / e.name),
+                             "kind": "folder" if folder else "file",
+                             "size": 0 if folder else st.st_size,
+                             "changed": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime)),
+                             "box": folder and (Path(e.path) / "kernel.json").is_file()})  # fmt: skip
+    except OSError as why:
+        return {"state": "refused", "code": "no_folder", "why": str(why)}
+    rows.sort(key=lambda r: (r["kind"] != "folder", r["name"].lower()))
+    home = Path.home().resolve()
+    up = str(here.parent) if here != home else ""
+    return {"state": "listed", "dir": str(here), "up": up, "home": str(home),
+            "files": rows[:LISTED_MOST], "more": max(len(rows) - LISTED_MOST, 0),
+            "desk": [r["path"] for r in desk_of(box)]}  # fmt: skip
+
+
+def desk_listed(box: Path) -> dict:
+    out = []
+    for r in desk_of(box):
+        real = home_path(r["path"])
+        if real is None or not real.exists():
+            out.append({**r, "gone": True})
+            continue
+        kind = (
+            "box"
+            if (real / "kernel.json").is_file()
+            else "folder"
+            if real.is_dir()
+            else "file"
+        )
+        out.append({**r, "kind": kind, "name": real.name, "project": project_of(real / "x" if real.is_dir() else real)})  # fmt: skip
+    return {"state": "listed" if out else "empty", "desk": out}
+
+
+def desk_add(box: Path, path) -> dict:
+    """Bring a file, a folder or a box onto the person's desk, by where it
+    lives: nothing is copied. The person's own act, from their page."""
+    real = home_path(str(path or ""))
+    if real is None or not real.exists():
+        return {"state": "refused", "code": "no_folder",
+                "why": "that isn't a file or folder in your home"}  # fmt: skip
+    rows = [r for r in desk_of(box) if home_path(r["path"]) != real]
+    if len(rows) >= DESK_MOST:
+        return {"state": "refused", "code": "desk_full",
+                "why": f"the desk holds {DESK_MOST} things"}  # fmt: skip
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rows.insert(0, {"path": str(real), "since": since})
+    write_json(state(box) / DESK, rows)
+    return {"state": "on_desk", "name": real.name}
+
+
+def desk_drop(box: Path, path) -> dict:
+    """Put a thing away from the desk; the thing itself is untouched."""
+    real = home_path(str(path or ""))
+    rows = desk_of(box)
+    keep = [r for r in rows if home_path(r["path"]) != real]
+    if real is None or len(keep) == len(rows):
+        return {"state": "refused", "code": "not_on_desk",
+                "why": "that isn't on your desk"}  # fmt: skip
+    write_json(state(box) / DESK, keep)
+    return {"state": "put_away", "name": real.name}
+
+
+#: the most files a folder on the desk is searched in, and lines given back
+SEARCH_FILES = 4000
+SEARCH_LINES = 40
+WORDS = re.compile(r"[A-Za-z0-9][A-Za-z0-9_'-]{1,}")
+
+
+def desk_ask(box: Path, arg) -> dict:
+    """Ask a thing on the desk. A box is asked as the kernel answers it. A
+    folder or a file is searched by code for the question's words, each
+    line found with where it is (nothing leaves this machine, no model). A
+    file can also be asked of the person's own model on this machine
+    (`model`), through the line, and what it says is marked as said by
+    that model and checked by nothing."""
+    arg = arg if isinstance(arg, dict) else {}
+    real = on_desk(box, str(arg.get("path", "")))
+    question = str(arg.get("question", "")).strip()[:500]
+    if real is None:
+        return {"state": "refused", "code": "not_on_desk",
+                "why": "that isn't on your desk"}  # fmt: skip
+    if not question:
+        return {
+            "state": "refused",
+            "code": "no_question",
+            "why": "a question needs words",
+        }
+    if (real / "kernel.json").is_file():
+        got = read_box(box, real, question)
+        if got.get("state") == "refused":
+            return got
+        served = [{**source_said(real, str(s.get("where", "?"))), "text": str(s.get("text", ""))}
+                  for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
+        return {"state": "answered", "by": "your box, by code", "passages": served}
+    if arg.get("model"):
+        if not real.is_file():
+            return {"state": "refused", "code": "not_a_file",
+                    "why": "a model is asked about one file"}  # fmt: skip
+        try:
+            ask = the_local_model(box)
+        except LineClosed as why:
+            return {"state": "refused", "code": "line_closed",
+                    "why": f"the line to this machine's models is closed: {why}"}  # fmt: skip
+        except (OSError, ValueError, KeyError) as why:
+            return {
+                "state": "refused",
+                "code": "model_json",
+                "why": f"model.json: {why}",
+            }
+        if ask is None:
+            return {"state": "refused", "code": "no_model",
+                    "why": "no model.json names a model on this machine"}  # fmt: skip
+        text = real.read_text(errors="replace")[:24000]
+        try:
+            said = ask("You are given one of the person's own files. Answer their "
+                       "question about it plainly and briefly, from the file alone; "
+                       "say so if the file doesn't say.",
+                       f"The file, {real.name}:\n\n{text}\n\nTheir question: {question}")  # fmt: skip
+        except (OSError, ValueError, KeyError) as why:
+            return {"state": "refused", "code": "model_failed", "why": str(why)}
+        return {"state": "answered", "by": getattr(ask, "to", "your model"),
+                "said": str(said).strip()[:4000], "passages": []}  # fmt: skip
+    want = {w.lower() for w in WORDS.findall(question) if len(w) > 2}
+    if not want:
+        return {
+            "state": "refused",
+            "code": "no_question",
+            "why": "a question needs words",
+        }
+    files = [real] if real.is_file() else []
+    if real.is_dir():
+        for root, dirs, names in os.walk(real):
+            dirs[:] = [
+                d
+                for d in dirs
+                if not d.startswith(".") and d not in ("node_modules", "__pycache__")
+            ]
+            files += [Path(root) / n for n in names if not n.startswith(".")]
+            if len(files) >= SEARCH_FILES:
+                break
+    found = []
+    for f in files[:SEARCH_FILES]:
+        try:
+            if f.stat().st_size > SOURCE_MOST:
+                continue
+            raw = f.read_bytes()
+        except OSError:
+            continue
+        if b"\0" in raw[:1024]:
+            continue
+        for i, row in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+            have = {w.lower() for w in WORDS.findall(row)}
+            hits = len(want & have)
+            if hits:
+                found.append((-hits, str(f), i, row.strip()[:300]))
+    found.sort()
+    passages = [{**source_said(box, f"{p}:{i}", None, (Path(p), True, i)), "desk": p,
+                 "text": row} for _, p, i, row in found[:SEARCH_LINES]]  # fmt: skip
+    return {"state": "answered", "by": "code, no model", "passages": passages,
+            "more": max(len(found) - SEARCH_LINES, 0)}  # fmt: skip
 
 
 #: the last question each box was asked through this door, in this process's
@@ -1489,6 +1739,14 @@ PLAIN = {
                      "Copy what you wrote, open the file again, and put your change back in."),
     "source_unsaved": ("The file couldn't be written, so nothing was saved.",
                        "Check the file can be changed by you, and save again."),
+    "no_folder": ("That isn't a file or folder in your home folder, so nothing was done.",
+                  "Pick one from the file browser on your page; it shows your home folder and what's in it."),
+    "desk_full": ("Your desk is full, so nothing more was put on it.",
+                  "Put something away from your desk first (Put away, on its card)."),
+    "not_on_desk": ("That isn't on your desk, so nothing was done.",
+                    "Bring it in from the file browser first."),
+    "not_a_file": ("Your model is asked about one file at a time, so nothing was asked.",
+                   "Open a file from this folder and ask your model about it there."),
     "no_lookups": ("That lookup server isn't running, so there was nothing to stop.",
                    "Look at Home again: it lists the ones running now, each with its own Stop."),
     "no_report": ("That isn't a report this makes.",
@@ -6053,6 +6311,13 @@ VERBS = {
         # lives, never a copy, and only as they opened it; never a model's
         "source": lambda box, arg, **kw: source_open(*source_box(box, arg)),
         "source_save": lambda box, arg, **kw: source_save(*source_box(box, arg)),
+        # the file browser and the desk: what the person brings in to work
+        # with, by where it lives; never a model's
+        "files": lambda box, arg, **kw: files_listed(box, arg),
+        "desk": lambda box, arg, **kw: desk_listed(box),
+        "desk_add": lambda box, arg, **kw: desk_add(box, arg),
+        "desk_drop": lambda box, arg, **kw: desk_drop(box, arg),
+        "desk_ask": lambda box, arg, **kw: desk_ask(box, arg),
         # the boxes they set up to work from, as they listed them
         "boxes": lambda box, arg, **kw: boxes_listed(box),
         # one question asked of several of their places beside each other

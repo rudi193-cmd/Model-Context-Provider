@@ -55,7 +55,10 @@ Who can reach it, and what stops each (Willow's browse keeps the same table):
 It also opens the files your answers come from, at their line, and saves
 your change to one on your click: only a file your box points to, where it
 lives (a copy opens to read only), and never over a file that changed
-since you opened it. That is your own reach on your own files, given to
+since you opened it. "Your files" lists your home folder by name and size,
+and what you bring in from it goes on your desk by where it lives, to open,
+ask (by code, by your box, or by your own model on this machine through
+its line) and put away. That is your own reach on your own files, given to
 nobody the table above keeps out, and no door has a verb for it.
 
 While it runs it leaves its port beside the box (`seal-page.json`), never
@@ -173,6 +176,17 @@ label { font-size: .85rem; color: var(--soft); }
 .file a.src:hover { color: var(--ink, inherit); }
 .file .where { opacity: .55; font-size: .72rem; margin-left: .35rem; }
 .file-edit { padding: .75rem; }
+.crumbs { font-size: .9rem; }
+.browse li.f { display: flex; gap: .6rem; align-items: center; padding: .25rem 0;
+  border-bottom: 1px solid var(--line); }
+.browse li.f > a { flex: 1; }
+.browse li.f .i { width: 1rem; text-align: center; color: var(--soft); }
+.browse li.f form { margin: 0; }
+.browse li.box > a { font-weight: 600; }
+.desk-item { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+.desk-ask { display: flex; gap: .4rem; align-items: center; margin: .35rem 0; }
+.desk-ask input[name=q] { flex: 1; }
+blockquote.model { border-left-color: var(--wait); }
 .editor { width: 100%; box-sizing: border-box; min-height: 60vh; resize: vertical;
   font: .85rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   tab-size: 4; white-space: pre; overflow: auto; padding: .75rem;
@@ -1531,6 +1545,8 @@ def decide(box: Path, act: str, subject: str) -> dict:
             if got.get("state") == "stopped"
             else got
         )
+    if act in ("desk_add", "desk_drop"):  # the person's desk: by where things live
+        return runtime.call(box, act, subject, door="page")
     if act == "task_drop":  # the runtime's: it only narrows what a model is given
         if subject not in runtime.tasks_known(box):
             return {"state": "refused", "why": "that isn't a task here"}
@@ -1701,6 +1717,13 @@ def note_of(got: dict) -> tuple[str, str]:
                 "under “Set aside” below."), ""  # fmt: skip
     if state == "waiting":
         return "Brought back.", ""
+    if state == "on_desk":
+        return f"{got.get('name', 'It')} is on your desk, on Home.", ""
+    if state == "put_away":
+        return (
+            f"{got.get('name', 'It')} is off your desk. Nothing was changed in it.",
+            "",
+        )
     if state == "saved":
         return f"Saved {got.get('file', 'the file')}.", ""
     if state == "stopped" and got.get("grant"):
@@ -2281,6 +2304,7 @@ def page(
         parts.append(f'<p class="count">{esc(what[:1].upper() + what[1:])}.</p>')
     parts += [card(box, token, w).replace('class="card"', 'class="card needs"', 1)
               for w in now]  # fmt: skip
+    parts.append(desk_card(box, token))
     parts.append(coming_placeholder())
     parts.append(reading_card(box, token))
     parts.append(lately_card(box))
@@ -2392,7 +2416,9 @@ def ago(ts: str) -> str:
     return f"{days // 30} months ago"
 
 
-def file_link(where: str, place: str = "") -> str:
+def file_link(where: str, place: str = "", desk: str = "", line: int = 0) -> str:
+    if desk:
+        return "/file?" + urllib.parse.urlencode({"path": desk, "line": line or 1})
     q = {"at": where, **({"p": place} if place and place != runtime.HERE_SAID else {})}
     return "/file?" + urllib.parse.urlencode(q)
 
@@ -2406,16 +2432,19 @@ def from_line(s: dict, place: str = "") -> str:
     if not s.get("opens"):
         return f'<p class="file">{esc(where)}</p>'
     name = s.get("title") or s.get("file") or where
-    bits = [
-        f'<a class="src" href="{esc(file_link(where, place))}#line">'
-        f"{esc(s.get('project', ''))} · {esc(name[:90])}</a>"
-    ]
+    desk = str(s.get("desk") or "")
+    href = file_link(where, place, desk, int(s.get("line") or 1)) + (
+        "" if desk else "#line"
+    )
+    bits = [f'<a class="src" href="{esc(href)}">'
+            f"{esc(s.get('project', ''))} · {esc(name[:90])}</a>"]  # fmt: skip
     if s.get("under"):
         bits.append(f"under “{esc(s['under'][:80])}”")
     if ago(s.get("changed", "")):
         bits.append(f"changed {ago(s['changed'])}")
+    shown = f"{s.get('file', '')}:{s.get('line', 1)}" if desk else where
     return (f'<p class="file">{" · ".join(bits)} '
-            f'<span class="where">{esc(where)}</span></p>')  # fmt: skip
+            f'<span class="where">{esc(shown)}</span></p>')  # fmt: skip
 
 
 def answer_card(asked: str, got: dict) -> str:
@@ -2869,6 +2898,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
     Home's own head), what it holds, and whose record it is."""
     titles = {"/": "Home", "/project": "Project", "/box": "Box", "/coming": "Coming up",
               "/beside": "Beside each other", "/file": "A file",
+              "/files": "Your files", "/desk": "Asked of your desk",
               **WORKSHOP}  # fmt: skip
     top = [("/", "Home"), ("/status", "Workshop"), ("/strip", "Strip")]
     here = "/status" if at in WORKSHOP else at
@@ -2901,12 +2931,13 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
 
 
 def file_page(box: Path, token: str, where: str, place: str = "",
-              note: tuple[str, str] = ("", "")) -> str:  # fmt: skip
+              note: tuple[str, str] = ("", ""), desk: str = "", line: int = 1) -> str:  # fmt: skip
     """A passage's file, opened on the page at its line: its words to read
     and, where it is the file itself, to change and save. Saved only on the
     person's click, and only if the file is as they opened it; a copy opens
     to read only, and says so. Nothing here is a model's."""
-    got = runtime.call(box, "source", {"where": where, "box": place}, door="page")
+    asked = {"desk": desk, "line": line} if desk else {"where": where, "box": place}
+    got = runtime.call(box, "source", asked, door="page")
     parts = []
     if note[0]:
         parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
@@ -2931,6 +2962,7 @@ def file_page(box: Path, token: str, where: str, place: str = "",
             f'<input type="hidden" name="k" value="{esc(token)}">'
             f'<input type="hidden" name="where" value="{esc(where)}">'
             f'<input type="hidden" name="p" value="{esc(place)}">'
+            f'<input type="hidden" name="desk" value="{esc(desk)}">'
             f'<input type="hidden" name="seen" value="{esc(got["seen"])}">'
             f'{area}<div class="acts"><button type="submit" class="save">Save</button>'
             f'<span class="soft">Saved to the file itself, where it lives. Your record '
@@ -2943,6 +2975,126 @@ def file_page(box: Path, token: str, where: str, place: str = "",
                "here would be lost when the copy is made again.")  # fmt: skip
         form = f'<section class="card file-edit">{area}<p class="soft">{esc(why)}</p></section>'
     return shell(box, token, "/file", [*parts, form], head=head)
+
+
+def size_said(n: float) -> str:
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024
+    return ""
+
+
+def files_page(box: Path, token: str, d: str = "~", hidden: bool = False,
+               note: tuple[str, str] = ("", "")) -> str:  # fmt: skip
+    """The person's own file browser: a folder of their home, its folders
+    and files, each to open or bring onto the desk. Names and sizes only;
+    nothing in a file is read until they open it."""
+    got = runtime.call(box, "files", {"dir": d, "hidden": hidden}, door="page")
+    parts = []
+    if note[0]:
+        parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
+    if got.get("state") != "listed":
+        said = " ".join(x for x in (got.get("say"), got.get("next")) if x)
+        parts.append(f'<section class="card"><p>{esc(said or "That folder can’t be listed.")}</p></section>')  # fmt: skip
+        return shell(box, token, "/files", parts)
+    here, home = Path(got["dir"]), Path(got["home"])
+    crumbs, at = [], here
+    while True:
+        crumbs.insert(0, (at, "Home folder" if at == home else at.name))
+        if at == home or at == at.parent:
+            break
+        at = at.parent
+    trail = " / ".join(
+        f'<a href="/files?{esc(urllib.parse.urlencode({"d": str(c)}))}">{esc(n)}</a>'
+        for c, n in crumbs)  # fmt: skip
+    on = set(got.get("desk", []))
+    here_back = "/files?" + urllib.parse.urlencode({"d": str(here)})
+    rows = []
+    for f in got["files"]:
+        folder = f["kind"] == "folder"
+        q = urllib.parse.urlencode({"d": f["path"]} if folder else {"path": f["path"]})
+        href = ("/files?" if folder else "/file?") + q
+        kind = "box" if f.get("box") else f["kind"]
+        icon = {"box": "▣", "folder": "▸", "file": "·"}[kind]
+        bring = ('<span class="soft">on your desk</span>' if f["path"] in on else
+                 button(token, "desk_add", f["path"], "Bring in", at=here_back))  # fmt: skip
+        size = "" if folder else size_said(f["size"]) + " · "
+        rows.append(f'<li class="f {kind}"><span class="i">{icon}</span>'
+                    f'<a href="{esc(href)}">{esc(f["name"])}</a>'
+                    f'<span class="soft">{esc(size)}{esc(ago(f["changed"]))}</span>{bring}</li>')  # fmt: skip
+    more = f'<p class="soft">And {got["more"]} more.</p>' if got.get("more") else ""
+    flip = urllib.parse.urlencode({"d": str(here), **({} if hidden else {"h": "1"})})
+    bring_here = ('<span class="soft">This folder is on your desk.</span>' if str(here) in on
+                  else button(token, "desk_add", str(here), "Bring this folder in", at=here_back))  # fmt: skip
+    head = (f'<h1>Your files</h1><p class="crumbs">{trail}</p>'
+            f'<div class="acts"><a href="/files?{esc(flip)}">'
+            f'{"Hide" if hidden else "Show"} hidden files</a>{bring_here}</div>')  # fmt: skip
+    listed = "".join(rows) or "<li>Nothing here.</li>"
+    body = f'<section class="card files"><ul class="plain browse">{listed}</ul>{more}</section>'
+    return shell(box, token, "/files", [*parts, body], head=head)
+
+
+def desk_card(box: Path, token: str) -> str:
+    """What the person brought in to work with, each by where it lives: a
+    file to open and change, a folder or a box to ask and to work on with a
+    session, any of it put away again. And the way to bring more in."""
+    got = runtime.call(box, "desk", door="page")
+    items = []
+    for d in got.get("desk", []):
+        path, name = d["path"], d.get("name") or Path(d["path"]).name
+        away = button(token, "desk_drop", path, "Put away")
+        if d.get("gone"):
+            items.append(f'<li class="desk-item"><b>{esc(name)}</b> <span class="soft">isn’t '
+                         f'there any more.</span><div class="acts">{away}</div></li>')  # fmt: skip
+            continue
+        kind = d.get("kind", "file")
+        if kind == "file":
+            opens = f'<a class="go" href="/file?{esc(urllib.parse.urlencode({"path": path}))}">Open</a>'
+            work = ""
+        else:
+            opens = f'<a class="go" href="/files?{esc(urllib.parse.urlencode({"d": path}))}">Look inside</a>'
+            work = f'<a class="go" href="{esc(project_link(path))}">Work on it together</a>'
+        mine = ('<label class="soft"><input type="checkbox" name="m" value="1"> '
+                "ask your model</label>" if kind == "file" else "")  # fmt: skip
+        ask = (f'<form class="desk-ask" method="get" action="/desk">'
+               f'<input type="hidden" name="path" value="{esc(path)}">'
+               f'<input name="q" maxlength="500" placeholder="Ask {esc(name)}…" required>'
+               f'<button type="submit">Ask</button>{mine}</form>')  # fmt: skip
+        what = {"box": "a box", "folder": "a folder", "file": "a file"}[kind]
+        items.append(f'<li class="desk-item {kind}"><b>{esc(name)}</b> <span class="soft">'
+                     f"{what} in {esc(d.get('project', ''))} · brought in "
+                     f"{esc(ago(d.get('since', '')))}</span>{ask}"
+                     f'<div class="acts">{opens}{work}{away}</div></li>')  # fmt: skip
+    empty = ("" if items else "<p>Nothing on your desk yet. Bring in a file, a folder "
+             "or a box to work with it here.</p>")  # fmt: skip
+    return ('<section class="card desk"><p class="kind">Your desk</p>'
+            f'{empty}<ul class="plain">{"".join(items)}</ul>'
+            '<p><a class="go" href="/files">Your files</a></p></section>')  # fmt: skip
+
+
+def desk_answer(asked: dict, got: dict) -> str:
+    """A thing on the desk, asked: lines found by code, each opening its
+    file at its line, or what the person's own model said, marked so."""
+    name = Path(str(asked.get("path", ""))).name
+    q = str(asked.get("question", ""))
+    if got.get("state") == "refused":
+        said = " ".join(x for x in (got.get("say"), got.get("next")) if x)
+        body = f"<p>{esc(said or 'It couldn’t be asked.')}</p>"
+    elif got.get("said"):
+        body = (f'<blockquote class="model">{esc(got["said"])}</blockquote>'
+                f'<p class="soft">Said by {esc(got.get("by", "your model"))}, from the file '
+                "alone. Nothing checked it, and nothing left this machine.</p>")  # fmt: skip
+    elif not got.get("passages"):
+        body = f"<p>{esc(name)} holds nothing on that.</p>"
+    else:
+        body = "".join(f"{from_line(p)}<blockquote>{esc(p['text'].strip())}</blockquote>"
+                       for p in got["passages"][:ANSWERED])  # fmt: skip
+        if got.get("more"):
+            body += f'<p class="soft">And {got["more"]} more lines.</p>'
+    by = got.get("by", "")
+    return (f'<section class="card answer"><p class="kind">Asked of {esc(name)}'
+            f'{" · " + esc(by) if by else ""}</p><h2>{esc(q)}</h2>{body}</section>')  # fmt: skip
 
 
 def shared_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
@@ -3264,12 +3416,38 @@ def handler(box: Path, secret: str):
                 if not name:
                     return self.say(404, "404\n", "text/plain")
                 return self.say(200, box_page(box, secret, name))
-            if url.path == "/file":  # a passage's file, opened here
+            if url.path == "/file":  # a passage's file, or one on the desk, opened here
                 self.server.last = time.monotonic()
                 note, Page.note = Page.note, ("", "")
                 where = query.get("at", [""])[0][:1000]
                 place = query.get("p", [""])[0][:200]
-                return self.say(200, file_page(box, secret, where, place, note))
+                desk = query.get("path", [""])[0][:2000]
+                try:
+                    line = int(query.get("line", ["1"])[0])
+                except ValueError:
+                    line = 1
+                return self.say(
+                    200, file_page(box, secret, where, place, note, desk, line)
+                )
+            if url.path == "/files":  # the person's own file browser
+                self.server.last = time.monotonic()
+                note, Page.note = Page.note, ("", "")
+                d = query.get("d", ["~"])[0][:2000]
+                return self.say(
+                    200,
+                    files_page(box, secret, d, query.get("h", [""])[0] == "1", note),
+                )
+            if url.path == "/desk":  # a thing on the desk, asked
+                self.server.last = time.monotonic()
+                asked = {"path": query.get("path", [""])[0][:2000],
+                         "question": query.get("q", [""])[0][:500],
+                         "model": query.get("m", [""])[0] == "1"}  # fmt: skip
+                card = desk_answer(
+                    asked, runtime.call(box, "desk_ask", asked, door="page")
+                )
+                if self.wants_json():
+                    return self.json(200, {"html": card})
+                return self.say(200, shell(box, secret, "/desk", [card]))
             if url.path in ("/project", "/shelf"):
                 self.server.last = time.monotonic()
                 folder = query.get("f", [""])[0]
@@ -3319,16 +3497,21 @@ def handler(box: Path, secret: str):
             if (
                 self.path == "/file"
             ):  # the person's change to a file, saved on their click
-                where, place = one.get("where", ""), one.get("p", "")
+                where, place, desk = (
+                    one.get("where", ""),
+                    one.get("p", ""),
+                    one.get("desk", ""),
+                )
                 got = runtime.call(box, "source_save", {
                     "where": where, "box": place, "seen": one.get("seen", ""),
-                    "text": one.get("text", "")}, door="page")  # fmt: skip
+                    "desk": desk, "text": one.get("text", "")}, door="page")  # fmt: skip
                 said = note_of(got)
                 if self.wants_json():
                     return self.json(200, {"said": said[0], "refused": bool(said[1]),
                                            "seen": got.get("seen", "")})  # fmt: skip
                 Page.note = said
-                return self.say(303, "", extra=(("Location", file_link(where, place)),))
+                back = file_link(where, place, desk)
+                return self.say(303, "", extra=(("Location", back),))
             if act == "quit":  # stops the page; touches nothing
                 self.server.done = True
                 return self.say(200, "Closed. Whatever you didn't seal still waits. "
@@ -3358,6 +3541,9 @@ def handler(box: Path, secret: str):
             at = one.get("at", "")
             if at.startswith("/project?f="):  # back to that project, its name made safe
                 at = project_link(urllib.parse.unquote(at[len("/project?f=") :]))
+            elif at.startswith("/files?"):  # back to that folder, its name made safe
+                d = urllib.parse.parse_qs(at[len("/files?") :]).get("d", ["~"])[0]
+                at = "/files?" + urllib.parse.urlencode({"d": d})
             elif at not in PAGES:
                 at = "/"
             self.say(303, "", extra=(("Location", at),))

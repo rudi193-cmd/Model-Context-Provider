@@ -577,7 +577,7 @@ def test_what_is_most_at_stake_comes_first_and_is_counted(box, browser):
             "a page to share and a note.") in text  # fmt: skip
     kinds = re.findall(r'<p class="kind">([^<]+)</p>', text)
     assert kinds == ["A session asking to read your files", "A page to share",
-                     "A note to keep", "Coming up, and to do", "Who can read your files now",
+                     "A note to keep", "Your desk", "Coming up, and to do", "Who can read your files now",
                      "What has left lately"]  # fmt: skip
 
 

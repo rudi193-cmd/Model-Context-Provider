@@ -88,6 +88,7 @@ model-context-provider/
 │   ├── test_capture.py                     one thing handed in to keep, for the person's seal
 │   ├── test_check.py                       check.py, and the hook that holds main to it
 │   ├── test_checks_kept.py                 the checks run on a model's sentence are kept and shown
+│   ├── test_desk.py                        the file browser and the desk: brought in by where it lives, the person's only
 │   ├── test_doors.py                       a door imports the runtime and nothing that decides
 │   ├── test_draft.py                       a sentence drafted by the client's model, over the sealed page only
 │   ├── test_files.py                       FILES.md names every file here, and no file that isn't

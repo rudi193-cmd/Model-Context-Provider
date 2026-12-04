@@ -4,6 +4,16 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your files, and a desk to bring them onto.** "Your files" on the page
+  browses your home folder. Bring in a file, a folder or a box and it sits
+  on your desk on Home, by where it lives, nothing copied. A file opens in
+  the page to change and save. A folder or a box can be asked (a box as
+  your record answers it, a folder searched by code, each line opening its
+  file), looked inside, or worked on together with a session in its own
+  project room. A file can be asked of your own model on this machine,
+  while the line is open, and what it says is marked as its own. Put
+  away takes a thing off the desk and leaves it untouched. No model can
+  list, bring in, open or ask any of it.
 - **Where an answer comes from, in words, and the file opened right there.**
   Each passage on your page says what it is from: the project, the file's
   own title, the heading it sits under and when the file last changed,
