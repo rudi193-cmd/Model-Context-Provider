@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Where an answer comes from, in words, and the file opened right there.**
+  Each passage on your page says what it is from: the project, the file's
+  own title, the heading it sits under and when the file last changed,
+  rather than only a path and a line. Click it and the file opens on the
+  page at that line. Where your box points at the file itself, you can
+  change it and Save (or Ctrl+S): it is written where it lives, and never
+  over a file that changed since you opened it. A copy opens to read only.
+  No model can open or save a file.
 - **Your local models only while you're here.** The line to the models on
   this machine opens with your lookups and closes with them: Ollama runs at
   its own address while a session or your page keeps them ready, and is

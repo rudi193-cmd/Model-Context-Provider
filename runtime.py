@@ -955,9 +955,199 @@ def ask_own(box: Path, question: str) -> dict:
     if run.returncode == 2:
         return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
     got = json.loads(run.stdout)
-    served = [{"where": str(s.get("where", "?")), "text": str(s.get("text", ""))}
+    served = [{**source_said(box, str(s.get("where", "?"))), "text": str(s.get("text", ""))}
               for s in got.get("served", []) if isinstance(s, dict)]  # fmt: skip
     return {"state": got.get("state", "empty"), "passages": served}
+
+
+#: the most of a file the page opens to read and change: a note or a source
+#: file, not a dataset
+SOURCE_MOST = 1_000_000
+#: what a file is, beside the box: "PREFIX<tab>FOLDER" lines, saying a part
+#: of the pile was made from that folder (a mirror of its code, say), so a
+#: passage there opens the file it was made from
+MADE_FROM = "made-from.tsv"
+SOURCE_WHERE = re.compile(r"(?P<path>[^\0\n]+?)(?::(?P<line>\d+))?")
+HEADING_MD = re.compile(r"\s{0,3}#{1,6}\s+(?P<t>.+?)\s*#*\s*$")
+FENCE_MD = re.compile(r"\s{0,3}(```|~~~)")
+SUBJECT = re.compile(r"subject:\s*(?P<t>.+)")
+DEF_PY = re.compile(r"\s*(?:async\s+)?(?:def|class)\s+(?P<t>\w+)")
+
+
+def pile_of(box: Path) -> Path | None:
+    try:
+        pile = Path(json.loads((box / "kernel.json").read_text())["pile"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return pile if pile.is_dir() else None
+
+
+def real_of(box: Path, path: str) -> tuple[Path | None, bool]:
+    """The real file a passage's path names, and whether it is the file
+    itself (so changing it changes the file) or only a copy or a mirror.
+    Only a path inside the box's pile: a link there is followed to the file
+    it names; a part made from a folder (made-from.tsv beside the box) opens
+    that folder's file. None for anything else."""
+    pile = pile_of(box)
+    if pile is None or not path or path.startswith("/") or ".." in Path(path).parts:
+        return None, False
+    f = pile / path
+    if not (f.is_file() or f.is_symlink()):
+        return None, False
+    if f.is_symlink() or any(p.is_symlink() for p in f.parents if pile in p.parents):
+        real = f.resolve()
+        return (real, True) if real.is_file() else (None, False)
+    made = box.parent / MADE_FROM
+    if made.is_file():
+        for row in made.read_text().splitlines():
+            prefix, _, folder = row.partition("\t")
+            prefix = prefix.strip().rstrip("/") + "/"
+            if folder.strip() and path.startswith(prefix):
+                rest = path[len(prefix) :]
+                for name in (rest[:-4], rest) if rest.endswith(".txt") else (rest,):
+                    real = Path(folder.strip()) / name
+                    if (
+                        real.is_file()
+                        and Path(folder.strip()).resolve() in real.resolve().parents
+                    ):
+                        return real.resolve(), True
+    return f.resolve(), False
+
+
+def project_of(real: Path, path: str = "", own: bool = True) -> str:
+    """The project a file is in: the folder holding its git, else its own
+    folder's name; for a copy, the name the pile files it under."""
+    parts = Path(path).parts
+    if not own and len(parts) > 2:
+        return parts[1]
+    for p in real.parents:
+        if (p / ".git").exists():
+            return p.name
+    return real.parent.name
+
+
+def source_said(box: Path, where: str, text: str | None = None) -> dict:
+    """A passage's place in plain words: the project, the file's own title,
+    what the line sits under, and when the file last changed, read from the
+    file where it lives. `where` is kept, as the place a model cites."""
+    m = SOURCE_WHERE.fullmatch(str(where or ""))
+    out = {"where": str(where or "")}
+    if not m:
+        return out
+    real, own = real_of(box, m["path"])
+    if real is None:
+        return out
+    line = int(m["line"] or 1)
+    try:
+        if text is None:
+            if real.stat().st_size > SOURCE_MOST:
+                raise OSError
+            text = real.read_text(errors="replace")
+    except OSError:
+        text = ""
+    lines = text.splitlines()
+    py = real.suffix == ".py"
+    title, under, fenced = "", "", False
+    if lines[:1] == ["---"]:  # front matter: its description, else its name
+        head = lines[1 : lines.index("---", 1)] if "---" in lines[1:] else []
+        said = dict(r.split(":", 1) for r in head if ":" in r and not r.startswith(" "))
+        title = (said.get("description") or said.get("name") or "").strip().strip('"')
+    for i, row in enumerate(lines[: max(line - 1, 40)]):
+        if not py and FENCE_MD.match(row):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        h = DEF_PY.match(row) if py else HEADING_MD.fullmatch(row)
+        if not title and i < 40:
+            sub = SUBJECT.match(row) or (None if py else h)
+            if sub:
+                title = sub["t"]
+            elif py and row.strip().strip('"').strip():
+                title = row.strip().strip('"').strip()
+        if h and i < line - 1 and h["t"] != title:
+            under = h["t"].strip("` ")
+    changed = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(real.stat().st_mtime))
+    return {**out, "project": project_of(real, m["path"], own), "file": real.name,
+            "title": title[:120], "under": under[:120], "line": line,
+            "changed": changed, "opens": True, "own": own}  # fmt: skip
+
+
+def source_box(box: Path, arg) -> tuple[Path, object]:
+    """Which of the person's boxes a file is asked of: the page's own, or
+    one of theirs named in the request ({"box": NAME, ...}); a name that
+    isn't one of theirs is the page's own box, where it names no file."""
+    if isinstance(arg, dict) and arg.get("box") not in (None, "", HERE_SAID):
+        named = box_named(box, str(arg["box"]))
+        return (named, arg) if named is not None else (box / "no-such-box", arg)
+    return box, arg
+
+
+def source_open(box: Path, where) -> dict:
+    """A passage's file, to read and change on the person's page: its words,
+    said as source_said says it, and a fingerprint of the words as opened,
+    so a save over a file changed since is refused. Only the person's."""
+    if isinstance(where, dict):
+        where = where.get("where", "")
+    m = SOURCE_WHERE.fullmatch(str(where or ""))
+    real, own = real_of(box, m["path"]) if m else (None, False)
+    if real is None:
+        return {"state": "refused", "code": "no_source",
+                "why": "that isn't a file your box holds"}  # fmt: skip
+    try:
+        if real.stat().st_size > SOURCE_MOST:
+            return {"state": "refused", "code": "source_too_big",
+                    "why": f"{real.name} is over {SOURCE_MOST // 1_000_000} MB"}  # fmt: skip
+        raw = real.read_bytes()
+    except OSError as why:
+        return {"state": "refused", "code": "no_source", "why": str(why)}
+    text = raw.decode("utf-8", "replace")
+    return {"state": "opened", **source_said(box, where, text), "text": text,
+            "path": str(real), "writes": own and os.access(real, os.W_OK),
+            "seen": hashlib.sha256(raw).hexdigest()}  # fmt: skip
+
+
+def source_save(box: Path, arg) -> dict:
+    """The person's own change to a file their box points to, saved from
+    their page on their click: written whole, in its place, only if the file
+    is still as they opened it (`seen`). A copy or a mirror is never written
+    (it would be lost); nothing is written for a model."""
+    arg = arg if isinstance(arg, dict) else {}
+    where, text, seen = (
+        str(arg.get("where", "")),
+        arg.get("text"),
+        str(arg.get("seen", "")),
+    )
+    got = source_open(box, where)
+    if got["state"] != "opened":
+        return got
+    if got.get("own") and not got["writes"]:
+        return {"state": "refused", "code": "source_unsaved",
+                "why": f"{got['file']} can't be changed by you"}  # fmt: skip
+    if not got["writes"]:
+        return {"state": "refused", "code": "source_copy",
+                "why": f"{got['file']} here is a copy; change it where it lives"}  # fmt: skip
+    if not isinstance(text, str) or len(text.encode()) > SOURCE_MOST:
+        return {"state": "refused", "code": "source_too_big",
+                "why": f"a file of at most {SOURCE_MOST // 1_000_000} MB"}  # fmt: skip
+    if not hmac.compare_digest(seen.encode(), got["seen"].encode()):
+        return {"state": "refused", "code": "source_moved",
+                "why": f"{got['file']} changed since you opened it"}  # fmt: skip
+    real = Path(got["path"])
+    text = text.replace("\r\n", "\n")  # a browser sends a textarea's lines so
+    if "\r\n" in got["text"]:
+        text = text.replace("\n", "\r\n")  # the file's own line ends kept
+    tmp = real.with_name(f".{real.name}.saving")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as out:
+            out.write(text)
+        shutil.copymode(real, tmp)
+        os.replace(tmp, real)
+    except OSError as why:
+        tmp.unlink(missing_ok=True)
+        return {"state": "refused", "code": "source_unsaved", "why": str(why)}
+    return {"state": "saved", "file": got["file"],
+            "seen": hashlib.sha256(text.encode()).hexdigest()}  # fmt: skip
 
 
 #: the last question each box was asked through this door, in this process's
@@ -1289,6 +1479,16 @@ PLAIN = {
                      "See what is there (shelf_list): each shows the name to ask for."),
     "line_closed": ("The line to the models on this machine is closed, so no model was asked.",
                     "It opens with a session, or your page, and closes 30 minutes after the last lookup or at Stop on Home. Start a session and ask again."),
+    "no_source": ("That isn't a file your box holds, so it wasn't opened.",
+                  "Open a file from a passage's own line, on an answer or a card."),
+    "source_too_big": ("That file is too big to open here, so nothing was opened or saved.",
+                       "Open it where it lives; this page opens files of up to a megabyte."),
+    "source_copy": ("This is a copy your box keeps, so it wasn't changed.",
+                    "Change the file where it lives; the copy is made again from it."),
+    "source_moved": ("The file changed since you opened it, so your change wasn't saved over it.",
+                     "Copy what you wrote, open the file again, and put your change back in."),
+    "source_unsaved": ("The file couldn't be written, so nothing was saved.",
+                       "Check the file can be changed by you, and save again."),
     "no_lookups": ("That lookup server isn't running, so there was nothing to stop.",
                    "Look at Home again: it lists the ones running now, each with its own Stop."),
     "no_report": ("That isn't a report this makes.",
@@ -4073,7 +4273,8 @@ def beside(box: Path, arg) -> dict:
         got = ask_own(box, question) if b is None else read_box(box, b, question)
         if got.get("state") == "refused":
             return got
-        served = [{"where": str(s.get("where", "?")), "text": str(s.get("text", ""))}
+        served = [{**source_said(b or box, str(s.get("where", "?"))),
+                   "text": str(s.get("text", "")), "box": n}
                   for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
         out.append({"place": n, "passages": served, "found": len(served)})
     held = sum(p["found"] for p in out)
@@ -5848,6 +6049,10 @@ VERBS = {
             "lookups": lookups_running(),
         },
         "lookups_stop": lambda box, arg, **kw: lookups_stop(str(arg or "")),
+        # a passage's file, opened and changed on the person's page: where it
+        # lives, never a copy, and only as they opened it; never a model's
+        "source": lambda box, arg, **kw: source_open(*source_box(box, arg)),
+        "source_save": lambda box, arg, **kw: source_save(*source_box(box, arg)),
         # the boxes they set up to work from, as they listed them
         "boxes": lambda box, arg, **kw: boxes_listed(box),
         # one question asked of several of their places beside each other

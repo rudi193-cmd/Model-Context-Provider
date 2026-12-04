@@ -1,5 +1,6 @@
 """Every refusal a person can meet, in plain words with one next step."""
 
+import hashlib
 import json
 import re
 import subprocess
@@ -230,6 +231,41 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         )
     if code == "no_report":
         return runtime.call(box, "report", "horoscope", door="mcp")
+    if code in (
+        "no_source",
+        "source_too_big",
+        "source_copy",
+        "source_moved",
+        "source_unsaved",
+    ):
+        pile = runtime.pile_of(box)
+        real = box.parent / "real-note.md"
+        real.write_text("# A note\n")
+        (pile / "real-note.md").symlink_to(real)
+        seen = hashlib.sha256(real.read_bytes()).hexdigest()
+        ask = {"where": "real-note.md:1", "text": "x", "seen": seen}
+        if code == "no_source":
+            return runtime.call(box, "source", "../away.md", door="page")
+        if code == "source_too_big":
+            return runtime.call(
+                box,
+                "source_save",
+                {**ask, "text": "x" * (runtime.SOURCE_MOST + 1)},
+                door="page",
+            )
+        if code == "source_copy":
+            return runtime.call(
+                box, "source_save", {**ask, "where": "garden.md:1"}, door="page"
+            )
+        if code == "source_moved":
+            return runtime.call(
+                box, "source_save", {**ask, "seen": "0" * 64}, door="page"
+            )
+        box.parent.chmod(0o555)  # the file may change; its folder takes no new one
+        try:
+            return runtime.call(box, "source_save", ask, door="page")
+        finally:
+            box.parent.chmod(0o755)
     if code == "no_lookups":  # stopping a lookup server that isn't running
         return runtime.call(box, "lookups_stop", "0" * 16, door="pipe")
     if code == "reads_one_folder":

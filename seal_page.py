@@ -52,6 +52,12 @@ Who can reach it, and what stops each (Willow's browse keeps the same table):
 - a program already running as you: nothing. It could run `kernel.py seal`
   itself, so the page gives it no reach it didn't have.
 
+It also opens the files your answers come from, at their line, and saves
+your change to one on your click: only a file your box points to, where it
+lives (a copy opens to read only), and never over a file that changed
+since you opened it. That is your own reach on your own files, given to
+nobody the table above keeps out, and no door has a verb for it.
+
 While it runs it leaves its port beside the box (`seal-page.json`), never
 the secret, so a model's assistant can offer the person the page's address
 (MCP's URL elicitation). The address alone lets nothing in: without the
@@ -101,6 +107,8 @@ LATELY = 5  # lines of what has left, on Home
 ANSWERED = 8  # passages shown for a question the person asks
 COMING = 6  # lines of each report on the coming-up card
 MOST = 8192  # bytes of a form; ours are a few hundred
+#: bytes of a file saved from the page: the runtime's own most, and its form
+FILE_MOST = 3 * 1_000_000
 
 HEADERS = {
     "Content-Security-Policy": (
@@ -161,6 +169,16 @@ button.decline { color: var(--no); border-color: var(--no); }
 label { font-size: .85rem; color: var(--soft); }
 .says { margin: .6rem 0 0; }
 .file { margin: .75rem 0 0; font-size: .8rem; color: var(--soft); }
+.file a.src { color: inherit; font-weight: 600; text-decoration: none; border-bottom: 1px dotted currentColor; }
+.file a.src:hover { color: var(--ink, inherit); }
+.file .where { opacity: .55; font-size: .72rem; margin-left: .35rem; }
+.file-edit { padding: .75rem; }
+.editor { width: 100%; box-sizing: border-box; min-height: 60vh; resize: vertical;
+  font: .85rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 4; white-space: pre; overflow: auto; padding: .75rem;
+  border: 1px solid var(--line, #ccc); border-radius: .5rem; background: inherit; color: inherit; }
+.editor[readonly] { opacity: .85; }
+.file-edit .acts { display: flex; gap: .75rem; align-items: center; margin-top: .5rem; }
 .line { margin: 0 0 .5rem; font-size: .75rem; color: var(--soft); }
 nav.top { border: 0; margin: 0 0 1.5rem; padding: 0;
   justify-content: space-between; font-size: .95rem; }
@@ -1322,6 +1340,53 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     }
   });
 
+  // A file opened here: at its line, saved with Save or Ctrl+S in place,
+  // and never refreshed under you while it is open.
+  var editor = $("textarea.editor");
+  function wireEditor(ed) {
+    var line = parseInt(ed.dataset.line || "1", 10);
+    var at = 0;
+    for (var n = 1; n < line && at !== -1; n++) at = ed.value.indexOf("\n", at) + 1 || -1;
+    if (at < 0) at = 0;
+    var lh = parseFloat(getComputedStyle(ed).lineHeight) || 18;
+    ed.scrollTop = Math.max(0, (line - 4) * lh);
+    ed.focus({ preventScroll: true });
+    ed.setSelectionRange(at, at);
+    var f = ed.closest("form");
+    if (!f) return;
+    var dirty = false;
+    ed.addEventListener("input", function () { dirty = true; });
+    window.addEventListener("beforeunload", function (ev) {
+      if (dirty) { ev.preventDefault(); ev.returnValue = ""; }
+    });
+    function save() {
+      busy++;
+      return fetch("/file", {
+        method: "POST",
+        body: new URLSearchParams(new FormData(f)),
+        headers: { "X-Want": "json" },
+        credentials: "same-origin",
+      })
+        .then(function (r) { return r.ok ? r.json() : { said: "Nothing was saved: the page refused that.", refused: true }; })
+        .catch(function () { return { said: "Nothing was saved: the page didn't answer.", refused: true }; })
+        .then(function (got) {
+          busy--;
+          toast(got.said, got.refused);
+          if (!got.refused) { dirty = false; if (got.seen) f.elements.seen.value = got.seen; }
+        });
+    }
+    f.addEventListener("submit", function (ev) { ev.preventDefault(); save(); });
+    ed.addEventListener("keydown", function (ev) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.code === "KeyS") { ev.preventDefault(); save(); }
+      else if (ev.code === "Tab" && !ev.shiftKey && !ed.readOnly) {
+        ev.preventDefault();
+        ed.setRangeText("    ", ed.selectionStart, ed.selectionEnd, "end");
+        dirty = true;
+      }
+    });
+  }
+  if (editor) wireEditor(editor);
+
   if ($(".stage")) { // Home: the room
     build();
     document.body.classList.add("roomy");
@@ -1334,7 +1399,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
     layout();
   });
   setInterval(function () {
-    if (document.visibilityState === "visible" && !busy) look(false);
+    if (document.visibilityState === "visible" && !busy && !editor) look(false);
   }, 15000);
   enhance();
   look(true);
@@ -1636,6 +1701,8 @@ def note_of(got: dict) -> tuple[str, str]:
                 "under “Set aside” below."), ""  # fmt: skip
     if state == "waiting":
         return "Brought back.", ""
+    if state == "saved":
+        return f"Saved {got.get('file', 'the file')}.", ""
     if state == "stopped" and got.get("grant"):
         return ("Stopped. That session can't read your files any more. A new "
                 "session asks again, and you say yes or no then."), ""  # fmt: skip
@@ -2309,6 +2376,48 @@ def stage(box: Path, home: str, asked: str = "") -> str:
     )
 
 
+def ago(ts: str) -> str:
+    """How long ago, in a person's words: today, yesterday, 3 days ago."""
+    try:
+        then = time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+    except (TypeError, ValueError):
+        return ""
+    days = int((time.time() - then) // 86400)
+    if days <= 0:
+        return "today"
+    if days == 1:
+        return "yesterday"
+    if days < 60:
+        return f"{days} days ago"
+    return f"{days // 30} months ago"
+
+
+def file_link(where: str, place: str = "") -> str:
+    q = {"at": where, **({"p": place} if place and place != runtime.HERE_SAID else {})}
+    return "/file?" + urllib.parse.urlencode(q)
+
+
+def from_line(s: dict, place: str = "") -> str:
+    """Where a passage is from, as what it is: the project, the file's own
+    title and what the line sits under, and when it last changed; a link
+    that opens the file here, at that line. The place a model cites stays,
+    small, after."""
+    where = str(s.get("where", ""))
+    if not s.get("opens"):
+        return f'<p class="file">{esc(where)}</p>'
+    name = s.get("title") or s.get("file") or where
+    bits = [
+        f'<a class="src" href="{esc(file_link(where, place))}#line">'
+        f"{esc(s.get('project', ''))} · {esc(name[:90])}</a>"
+    ]
+    if s.get("under"):
+        bits.append(f"under “{esc(s['under'][:80])}”")
+    if ago(s.get("changed", "")):
+        bits.append(f"changed {ago(s['changed'])}")
+    return (f'<p class="file">{" · ".join(bits)} '
+            f'<span class="where">{esc(where)}</span></p>')  # fmt: skip
+
+
 def answer_card(asked: str, got: dict) -> str:
     """What the person's files hold on their own question: each passage by
     file and line, answered by code. No model is asked."""
@@ -2319,7 +2428,7 @@ def answer_card(asked: str, got: dict) -> str:
         body = "<p>Your files hold nothing on that.</p>"
     else:
         body = "".join(
-            f'<p class="file">{esc(p["where"])}</p><blockquote>{esc(p["text"].strip())}</blockquote>'
+            f'{from_line(p)}<blockquote>{esc(p["text"].strip())}</blockquote>'
             for p in passages[:ANSWERED]
         )  # fmt: skip
     return (
@@ -2355,7 +2464,7 @@ def beside_card(asked: str, places: list[str], got: dict) -> str:
             body = (f'<p class="soft">{p["found"]} passage{"s" * (p["found"] != 1)}</p>'
                     + "".join(
                         f'<div class="said{" more" * (i >= BESIDE_SHOWN)}">'
-                        f'<p class="file">{esc(s["where"])}</p>'
+                        f"{from_line(s, name)}"
                         f"<blockquote>{esc(s['text'].strip())}</blockquote></div>"
                         for i, s in enumerate(p["passages"][:ANSWERED])))  # fmt: skip
         cols += f'<div class="col" data-place="{esc(name)}"><h3>{esc(head)}</h3>{body}</div>'
@@ -2759,7 +2868,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
     to stop; on a Workshop page, its pages too. Then the page's name (or
     Home's own head), what it holds, and whose record it is."""
     titles = {"/": "Home", "/project": "Project", "/box": "Box", "/coming": "Coming up",
-              "/beside": "Beside each other",
+              "/beside": "Beside each other", "/file": "A file",
               **WORKSHOP}  # fmt: skip
     top = [("/", "Home"), ("/status", "Workshop"), ("/strip", "Strip")]
     here = "/status" if at in WORKSHOP else at
@@ -2789,6 +2898,51 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
         "machine only. Allowing or declining is proved with your key, which this "
         "page never reads, shows or sends.</footer></body></html>"
     )
+
+
+def file_page(box: Path, token: str, where: str, place: str = "",
+              note: tuple[str, str] = ("", "")) -> str:  # fmt: skip
+    """A passage's file, opened on the page at its line: its words to read
+    and, where it is the file itself, to change and save. Saved only on the
+    person's click, and only if the file is as they opened it; a copy opens
+    to read only, and says so. Nothing here is a model's."""
+    got = runtime.call(box, "source", {"where": where, "box": place}, door="page")
+    parts = []
+    if note[0]:
+        parts.append(f'<section class="card note {esc(note[1])}">{esc(note[0])}</section>')  # fmt: skip
+    if got.get("state") != "opened":
+        said = " ".join(x for x in (got.get("say"), got.get("next")) if x)
+        parts.append(f'<section class="card"><p>{esc(said or "That file can’t be opened.")}</p></section>')  # fmt: skip
+        return shell(box, token, "/file", parts)
+    line = int(got.get("line") or 1)
+    bits = [x for x in (f"line {line}",
+                        f"under “{got['under']}”" if got.get("under") else "",
+                        f"changed {ago(got.get('changed', ''))}") if x]  # fmt: skip
+    head = (f'<h1>{esc(got.get("title") or got.get("file"))}</h1>'
+            f'<p class="soft">{esc(got.get("project", ""))} · {esc(got.get("file", ""))} · '
+            f'{esc(" · ".join(bits))}</p>')  # fmt: skip
+    rows = got["text"].count("\n") + 1
+    area = (f'<textarea name="text" id="text" class="editor" data-line="{line}" '
+            f'rows="{min(max(rows, 12), 40)}" spellcheck="false"'
+            f'{"" if got.get("writes") else " readonly"}>\n{esc(got["text"])}</textarea>')  # fmt: skip
+    if got.get("writes"):
+        form = (
+            '<form method="post" action="/file" class="card file-edit">'
+            f'<input type="hidden" name="k" value="{esc(token)}">'
+            f'<input type="hidden" name="where" value="{esc(where)}">'
+            f'<input type="hidden" name="p" value="{esc(place)}">'
+            f'<input type="hidden" name="seen" value="{esc(got["seen"])}">'
+            f'{area}<div class="acts"><button type="submit" class="save">Save</button>'
+            f'<span class="soft">Saved to the file itself, where it lives. Your record '
+            f"reads it as changed the next time it looks.</span></div></form>"
+        )  # fmt: skip
+    else:
+        why = ("This file can't be changed by you, so it opens to read only."
+               if got.get("own") else
+               "This is a copy your box keeps, so it opens to read only: a change "
+               "here would be lost when the copy is made again.")  # fmt: skip
+        form = f'<section class="card file-edit">{area}<p class="soft">{esc(why)}</p></section>'
+    return shell(box, token, "/file", [*parts, form], head=head)
 
 
 def shared_page(box: Path, token: str, note: tuple[str, str] = ("", "")) -> str:
@@ -3110,6 +3264,12 @@ def handler(box: Path, secret: str):
                 if not name:
                     return self.say(404, "404\n", "text/plain")
                 return self.say(200, box_page(box, secret, name))
+            if url.path == "/file":  # a passage's file, opened here
+                self.server.last = time.monotonic()
+                note, Page.note = Page.note, ("", "")
+                where = query.get("at", [""])[0][:1000]
+                place = query.get("p", [""])[0][:200]
+                return self.say(200, file_page(box, secret, where, place, note))
             if url.path in ("/project", "/shelf"):
                 self.server.last = time.monotonic()
                 folder = query.get("f", [""])[0]
@@ -3145,7 +3305,8 @@ def handler(box: Path, secret: str):
                 size = int(self.headers.get("Content-Length", ""))
             except ValueError:
                 size = -1
-            if self.path != "/act" or not 0 <= size <= MOST:
+            most = FILE_MOST if self.path == "/file" else MOST
+            if self.path not in ("/act", "/file") or not 0 <= size <= most:
                 return self.no("that isn't one of this page's forms")
             form = urllib.parse.parse_qs(
                 self.rfile.read(size).decode("utf-8", "replace")
@@ -3155,6 +3316,19 @@ def handler(box: Path, secret: str):
                 return self.no("that form isn't this page's")
             act, subject = one.get("act", ""), one.get("subject", "")
             self.server.last = time.monotonic()
+            if (
+                self.path == "/file"
+            ):  # the person's change to a file, saved on their click
+                where, place = one.get("where", ""), one.get("p", "")
+                got = runtime.call(box, "source_save", {
+                    "where": where, "box": place, "seen": one.get("seen", ""),
+                    "text": one.get("text", "")}, door="page")  # fmt: skip
+                said = note_of(got)
+                if self.wants_json():
+                    return self.json(200, {"said": said[0], "refused": bool(said[1]),
+                                           "seen": got.get("seen", "")})  # fmt: skip
+                Page.note = said
+                return self.say(303, "", extra=(("Location", file_link(where, place)),))
             if act == "quit":  # stops the page; touches nothing
                 self.server.done = True
                 return self.say(200, "Closed. Whatever you didn't seal still waits. "

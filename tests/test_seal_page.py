@@ -801,7 +801,11 @@ def test_you_can_ask_your_own_files_and_no_model_is_asked(box, browser):
     assert got.status == 200
     card = json.loads(text)["html"]
     assert card.startswith('<section class="card answer">')
-    assert "by code, no model" in card and '<p class="file">garden.md:1</p>' in card
+    assert (
+        "by code, no model" in card
+        and "garden.md:1</span></p>" in card
+        and 'href="/file?at=garden.md%3A1#line"' in card
+    )
     assert "late October" in card and "MOT" not in card
     assert (
         runtime.state(box) / "last-read.json"

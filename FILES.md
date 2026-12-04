@@ -91,6 +91,7 @@ model-context-provider/
 │   ├── test_doors.py                       a door imports the runtime and nothing that decides
 │   ├── test_draft.py                       a sentence drafted by the client's model, over the sealed page only
 │   ├── test_files.py                       FILES.md names every file here, and no file that isn't
+│   ├── test_file_page.py                   a passage's file opened on the page, saved only on the person's click
 │   ├── test_grant.py                       one yes for one session in one folder
 │   ├── test_guard.py                       the guard door, decided by the runtime
 │   ├── test_hide_shell.py                  hide-shell: an allowed command handed back through the hide door, and the door
