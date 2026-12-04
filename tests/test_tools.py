@@ -83,12 +83,14 @@ def test_a_model_is_offered_nine_tools_and_they_are_short(box):
     assert by["shelf"]["required"] == ["action"] and set(by["shelf"]["properties"]) == {
         "action", "name", "text"}  # fmt: skip
     assert by["context"] == {"type": "object", "required": ["question"],
-                             "properties": {"question": {"type": "string"}}}  # fmt: skip
+                             "properties": {"question": {"type": "string"},
+                                            "box": {"type": "string"}}}  # fmt: skip
     assert (
         by["timeline"]["required"] == ["about"]
         and "since" in by["timeline"]["properties"]
     )
-    assert by["grant"] == {"type": "object", "properties": {}, "required": []}
+    assert by["grant"] == {"type": "object", "properties": {"box": {"type": "string"}},
+                           "required": []}  # fmt: skip
 
 
 def test_a_tools_action_is_its_verb_called_and_written_down_as_it_always_was(

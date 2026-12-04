@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import calendar
 import hashlib
 import hmac
 import ipaddress
@@ -212,10 +213,21 @@ def sent(box: Path, door: str, verb: str, got: dict) -> dict:
         row["passages"] = [
             hashlib.sha256(b["text"].encode()).hexdigest() for b in boxes_of(page)
         ]
+        given = got.get("passages")
+        if not row["passages"] and isinstance(given, list):  # given under a grant
+            row["passages"] = [hashlib.sha256(str(p.get("text", "")).encode()).hexdigest()
+                               for p in given if isinstance(p, dict)]  # fmt: skip
+            # each by its place (file and line), as the page named it to the
+            # model: the person reads the log by place, and nothing more
+            row["places"] = [
+                str(p.get("id", "?")) for p in given if isinstance(p, dict)
+            ]
     if got.get("to"):
         row["to"] = got["to"]
     if got.get("by"):
         row["by"] = got["by"]
+    if verb in ("grant", "context") and got.get("box"):  # which of their boxes
+        row["box"] = got["box"]
     if got.get("report"):  # which report, by its name: never a line of it
         row["report"] = got["report"]
     if got.get("skill"):  # which skill, by its name: never a word of it
@@ -525,18 +537,39 @@ FAR_SIDE = {"pipe": "you", "mcp": "the AI assistant (MCP)",
             "guard": "the AI assistant (tool hook)"}  # fmt: skip
 
 
+def local_time(ts: str) -> str:
+    """A time kept as 2026-12-01T22:41:00Z, said at this machine's own time,
+    as the person's clock says it: 2026-12-01 15:41. One that can't be read
+    is said as it is kept."""
+    try:
+        at = calendar.timegm(time.strptime(str(ts), "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return str(ts).replace("T", " ").removesuffix("Z")[:16]
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
+
+
 def shared(box: Path) -> dict:
     """The sent log as a person reads it: when, to whom, and what, by place
     (file and line) rather than hash, from the places kept beside the box.
-    Oldest first. A passage whose place isn't known is said so."""
+    Oldest first, each at this machine's own time. A passage whose place
+    isn't known is said so."""
     log = sent_log(box)
     f = state(box) / "places.json"
     places = json.loads(f.read_text()) if f.exists() else {}
     lines = []
     for r in log["rows"]:
-        when = r["ts"].replace("T", " ").removesuffix("Z")[:16]
+        when = local_time(r["ts"])
         who = r.get("to") or FAR_SIDE.get(r["door"], f"the {r['door']} door")
-        if r["verb"] == "report":
+        yours = f"your box {r['box']}" if r.get("box") else "your files"
+        if r["verb"] == "grant":
+            what = {"waiting": f"asked to read {yours} in this session, waiting on your yes",
+                    "granted": f"that you let this session read {yours}"}.get(
+                r["state"], f"asked to read {yours}: {r['state']}")  # fmt: skip
+        elif r["verb"] == "context" and "page" in r and r.get("by") == "grant":
+            where = r.get("places") or ["passages whose places weren't kept"]
+            what = (f"what {yours} hold{'s' * bool(r.get('box'))} on its question, "
+                    "under the yes you gave its session: " + "; ".join(where))  # fmt: skip
+        elif r["verb"] == "report":
             name = r.get("report", "a")
             what = {"left": f"the {name} report, under the yes you gave its session",
                     "populated": f"that there is a {name} report, and nothing of it",
@@ -711,19 +744,185 @@ def index(box: Path) -> Path:
     return at
 
 
-def bite(box: Path, question: str) -> subprocess.CompletedProcess:
+def bite(
+    box: Path, question: str, at: Path | None = None
+) -> subprocess.CompletedProcess:
     """The kernel's bite, from the index while it is current (claude-code's
     bite: the same JSON, exit code and row), else the kernel reading the
     folder. One program: `--keep` brings the index current in it first, as
     `index` would with a program of its own. A refusal is always the
-    kernel's own, so it says why."""
-    at = state(box) / "index"
+    kernel's own, so it says why. `at` keeps the index elsewhere: one of the
+    person's own boxes is read with its index beside the Provider's box,
+    so nothing is written beside theirs."""
+    at = at or state(box) / "index"
+    sock = lookup_socket(box, at)
+    if sock is not None and os.path.exists(sock):
+        # the box's lookup server, while one runs: the same bite, its row
+        # the same, from a process that keeps the record checked
+        run = willow(BITE_SERVE, "bite", "--at", sock, question)
+        if run.returncode != 2:
+            return run
     run = willow(
         INDEXED, "bite", "--box", str(box), "--index", str(at), "--keep", question
     )
     if run.returncode != 2:
         return run
     return willow("kernel.py", "bite", "--box", str(box), question)
+
+
+BITE_SERVE = "adapters/stdlib/bite-serve/bite_serve.py"
+#: how long a lookup server waits with nobody asking before it stops, as
+#: the page's own launcher waits (--idle 30)
+LOOKUP_IDLE = 30 * 60
+
+
+def lookups_dir() -> str:
+    """The folder lookup servers' sockets are in: this user's own runtime
+    folder ($XDG_RUNTIME_DIR), or the one PROVIDER_LOOKUPS names; set empty,
+    none at all (the tests set it so; Kart keeps its runtime folder)."""
+    return os.environ.get("PROVIDER_LOOKUPS", os.environ.get("XDG_RUNTIME_DIR", ""))
+
+
+def lookup_socket(box: Path, at: Path | None = None) -> str | None:
+    """Where the lookup server for this box and its index answers: in the
+    lookups folder (never a deep path: a socket's is at most 100 bytes),
+    named for the box, its index and the Willow that runs it, so a repin is
+    a new server. None where there is no such folder or no bite-serve in the
+    pinned Willow: then the bite is as before."""
+    run_dir = lookups_dir()
+    if not run_dir or not (Path(WILLOW) / BITE_SERVE).is_file():
+        return None
+    at = at or state(box) / "index"
+    key = f"{box.resolve()}\0{Path(at).resolve()}\0{WILLOW}"
+    name = "mcp-lookups-" + hashlib.sha256(key.encode()).hexdigest()[:16] + ".sock"
+    sock = os.path.join(run_dir, name)
+    return sock if len(os.fsencode(sock)) <= 100 else None
+
+
+def lookups_start(box: Path, at: Path | None = None) -> dict:
+    """Start the box's lookup server when none answers: Willow's bite-serve,
+    in a session of its own so it outlives the door that started it, until
+    LOOKUP_IDLE passes with nobody asking or the person stops it. What it
+    holds is the box's record checked and its index found; it bites this box
+    and no other. Asked by the session door and the page, never by a model."""
+    if not (box / "kernel.json").is_file():
+        return {"state": "off", "why": "this box holds no record's settings"}
+    at = at or state(box) / "index"
+    sock = lookup_socket(box, at)
+    if sock is None:
+        return {"state": "off", "why": "no runtime folder or no bite-serve here"}
+    if (
+        os.path.exists(sock)
+        and willow(BITE_SERVE, "status", "--at", sock).returncode == 0
+    ):
+        line_start()
+        return {"state": "running", "socket": sock}
+    subprocess.Popen(
+        [sys.executable, "-c", LAUNCH, BITE_SERVE, "serve", "--box", str(box),
+         "--index", str(at), "--to", sock, "--for", str(LOOKUP_IDLE)],
+        cwd=WILLOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True,
+    )  # fmt: skip
+    line_start()
+    return {"state": "started", "socket": sock}
+
+
+def lookups_running() -> list[dict]:
+    """Every lookup server of this user's that answers now: the box it
+    bites, since when, how many bites and when it was last asked."""
+    run_dir = lookups_dir()
+    if not run_dir or not os.path.isdir(run_dir):
+        return []
+    out = []
+    for name in sorted(os.listdir(run_dir)):
+        if not (name.startswith("mcp-lookups-") and name.endswith(".sock")):
+            continue
+        sock = os.path.join(run_dir, name)
+        got = willow(BITE_SERVE, "status", "--at", sock)
+        if got.returncode != 0:
+            continue
+        try:
+            doc = json.loads(got.stdout)
+        except ValueError:
+            continue
+        out.append({**doc, "id": name[len("mcp-lookups-") : -len(".sock")]})
+    return out
+
+
+def lookups_stop(which: str) -> dict:
+    """Stop one lookup server, named by the id `lookups` lists."""
+    if not re.fullmatch(r"[0-9a-f]{16}", str(which or "")) or not lookups_dir():
+        return {"state": "refused", "code": "no_lookups",
+                "why": "name a lookup server by the id the list gives"}  # fmt: skip
+    sock = os.path.join(lookups_dir(), f"mcp-lookups-{which}.sock")
+    got = willow(BITE_SERVE, "stop", "--at", sock)
+    if got.returncode != 0:
+        return {"state": "refused", "code": "no_lookups",
+                "why": "that lookup server isn't running"}  # fmt: skip
+    return {"state": "stopped", "id": which}
+
+
+def lookups_alive() -> bool:
+    """Whether any lookup server answers now: a socket in the lookups folder
+    that takes a connection. Asks nothing of it, so it is cheap enough to
+    ask every few seconds."""
+    run_dir = lookups_dir()
+    if not run_dir or not os.path.isdir(run_dir):
+        return False
+    for name in os.listdir(run_dir):
+        if not (name.startswith("mcp-lookups-") and name.endswith(".sock")):
+            continue
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            try:
+                s.connect(os.path.join(run_dir, name))
+            except OSError:
+                continue
+            return True
+    return False
+
+
+#: where the line to this machine's models answers: Ollama's own address,
+#: so whatever asks Ollama asks the line, and nothing answers there while
+#: the line is closed. PROVIDER_LINE_AT names another (the tests do).
+LINE_AT = "127.0.0.1:11434"
+
+
+def line_at() -> str:
+    return os.environ.get("PROVIDER_LINE_AT", LINE_AT)
+
+
+def line_state() -> dict:
+    """The line to this machine's models: open (its Ollama runs, since when
+    and at what address), or closed, and why, as model_line.py last said."""
+    run_dir = lookups_dir()
+    if not run_dir:
+        return {"state": "closed", "why": "no runtime folder"}
+    try:
+        doc = json.loads(Path(run_dir, "mcp-model-line.json").read_text())
+    except (OSError, ValueError):
+        return {"state": "closed", "why": "no session has opened it"}
+    if doc.get("state") == "open":
+        try:
+            os.kill(int(doc.get("pid", 0)), 0)
+        except (OSError, ValueError):
+            return {"state": "closed", "why": "it stopped"}
+    return doc
+
+
+def line_start() -> bool:
+    """Open the line to this machine's models while a session is: start
+    model_line.py, a program of its own that runs Ollama at the line's
+    address for as long as a lookup server answers, and stops it when the
+    last one goes (the session's idle end, or the person's Stop). One runs
+    at a time; a second start finds the first and leaves. Whether started."""
+    if not lookups_dir():
+        return False
+    try:
+        launch([sys.executable, str(HERE / "model_line.py")])
+    except OSError:
+        return False
+    return True
 
 
 def read(box: Path, question: str) -> dict:
@@ -742,6 +941,463 @@ def read(box: Path, question: str) -> dict:
         (state(box) / "last-read.json").write_text(json.dumps(got["served"]))
     ASKED[str(box)] = question
     return got
+
+
+def ask_own(box: Path, question: str) -> dict:
+    """The person asking their own files, from their own page: the kernel's
+    bite, answered to them alone, each passage with where it is from. No
+    model asked, nothing sent, and nothing kept for a model's propose: the
+    last read a model's door made is left as it was."""
+    if not str(question or "").strip():
+        return {"state": "refused", "code": "no_question",
+                "why": "a question needs words"}  # fmt: skip
+    run = bite(box, question)
+    if run.returncode == 2:
+        return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
+    got = json.loads(run.stdout)
+    served = [{**source_said(box, str(s.get("where", "?"))), "text": str(s.get("text", ""))}
+              for s in got.get("served", []) if isinstance(s, dict)]  # fmt: skip
+    return {"state": got.get("state", "empty"), "passages": served}
+
+
+#: the most of a file the page opens to read and change: a note or a source
+#: file, not a dataset
+SOURCE_MOST = 1_000_000
+#: what a file is, beside the box: "PREFIX<tab>FOLDER" lines, saying a part
+#: of the pile was made from that folder (a mirror of its code, say), so a
+#: passage there opens the file it was made from
+MADE_FROM = "made-from.tsv"
+SOURCE_WHERE = re.compile(r"(?P<path>[^\0\n]+?)(?::(?P<line>\d+))?")
+HEADING_MD = re.compile(r"\s{0,3}#{1,6}\s+(?P<t>.+?)\s*#*\s*$")
+FENCE_MD = re.compile(r"\s{0,3}(```|~~~)")
+SUBJECT = re.compile(r"subject:\s*(?P<t>.+)")
+DEF_PY = re.compile(r"\s*(?:async\s+)?(?:def|class)\s+(?P<t>\w+)")
+
+
+def pile_of(box: Path) -> Path | None:
+    try:
+        pile = Path(json.loads((box / "kernel.json").read_text())["pile"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return pile if pile.is_dir() else None
+
+
+def real_of(box: Path, path: str) -> tuple[Path | None, bool]:
+    """The real file a passage's path names, and whether it is the file
+    itself (so changing it changes the file) or only a copy or a mirror.
+    Only a path inside the box's pile: a link there is followed to the file
+    it names; a part made from a folder (made-from.tsv beside the box) opens
+    that folder's file. None for anything else."""
+    pile = pile_of(box)
+    if pile is None or not path or path.startswith("/") or ".." in Path(path).parts:
+        return None, False
+    f = pile / path
+    if not (f.is_file() or f.is_symlink()):
+        return None, False
+    if f.is_symlink() or any(p.is_symlink() for p in f.parents if pile in p.parents):
+        real = f.resolve()
+        return (real, True) if real.is_file() else (None, False)
+    made = box.parent / MADE_FROM
+    if made.is_file():
+        for row in made.read_text().splitlines():
+            prefix, _, folder = row.partition("\t")
+            prefix = prefix.strip().rstrip("/") + "/"
+            if folder.strip() and path.startswith(prefix):
+                rest = path[len(prefix) :]
+                for name in (rest[:-4], rest) if rest.endswith(".txt") else (rest,):
+                    real = Path(folder.strip()) / name
+                    if (
+                        real.is_file()
+                        and Path(folder.strip()).resolve() in real.resolve().parents
+                    ):
+                        return real.resolve(), True
+    return f.resolve(), False
+
+
+def project_of(real: Path, path: str = "", own: bool = True) -> str:
+    """The project a file is in: the folder holding its git, else its own
+    folder's name; for a copy, the name the pile files it under."""
+    parts = Path(path).parts
+    if not own and len(parts) > 2:
+        return parts[1]
+    for p in real.parents:
+        if (p / ".git").exists():
+            return p.name
+    return real.parent.name
+
+
+def source_said(box: Path, where: str, text: str | None = None,
+                found: tuple | None = None) -> dict:  # fmt: skip
+    """A passage's place in plain words: the project, the file's own title,
+    what the line sits under, and when the file last changed, read from the
+    file where it lives. `where` is kept, as the place a model cites. A file
+    on the desk comes `found` (its real path, that it is the file itself,
+    and the line)."""
+    out = {"where": str(where or "")}
+    if found is not None:
+        real, own, line = found
+        m = {"path": ""}
+    else:
+        m = SOURCE_WHERE.fullmatch(str(where or ""))
+        if not m:
+            return out
+        real, own = real_of(box, m["path"])
+        if real is None:
+            return out
+        line = int(m["line"] or 1)
+    try:
+        if text is None:
+            if real.stat().st_size > SOURCE_MOST:
+                raise OSError
+            text = real.read_text(errors="replace")
+    except OSError:
+        text = ""
+    lines = text.splitlines()
+    py = real.suffix == ".py"
+    title, under, fenced = "", "", False
+    if lines[:1] == ["---"]:  # front matter: its description, else its name
+        head = lines[1 : lines.index("---", 1)] if "---" in lines[1:] else []
+        said = dict(r.split(":", 1) for r in head if ":" in r and not r.startswith(" "))
+        title = (said.get("description") or said.get("name") or "").strip().strip('"')
+    for i, row in enumerate(lines[: max(line - 1, 40)]):
+        if not py and FENCE_MD.match(row):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        h = DEF_PY.match(row) if py else HEADING_MD.fullmatch(row)
+        if not title and i < 40:
+            sub = SUBJECT.match(row) or (None if py else h)
+            if sub:
+                title = sub["t"]
+            elif py and row.strip().strip('"').strip():
+                title = row.strip().strip('"').strip()
+        if h and i < line - 1 and h["t"] != title:
+            under = h["t"].strip("` ")
+    changed = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(real.stat().st_mtime))
+    return {**out, "project": project_of(real, m["path"], own), "file": real.name,
+            "title": title[:120], "under": under[:120], "line": line,
+            "changed": changed, "opens": True, "own": own}  # fmt: skip
+
+
+def source_box(box: Path, arg) -> tuple[Path, object]:
+    """Which of the person's boxes a file is asked of: the page's own, or
+    one of theirs named in the request ({"box": NAME, ...}); a name that
+    isn't one of theirs is the page's own box, where it names no file."""
+    if isinstance(arg, dict) and arg.get("box") not in (None, "", HERE_SAID):
+        named = box_named(box, str(arg["box"]))
+        return (named, arg) if named is not None else (box / "no-such-box", arg)
+    return box, arg
+
+
+def source_open(box: Path, where) -> dict:
+    """A passage's file, to read and change on the person's page: its words,
+    said as source_said says it, and a fingerprint of the words as opened,
+    so a save over a file changed since is refused. Only the person's."""
+    found = None
+    if isinstance(where, dict) and where.get("desk"):
+        real = on_desk(box, str(where["desk"]))
+        try:
+            line = max(int(where.get("line") or 1), 1)
+        except (TypeError, ValueError):
+            line = 1
+        own, where = True, str(real or "")
+        found = (real, True, line)
+        if real is not None and not real.is_file():
+            real = None
+    else:
+        if isinstance(where, dict):
+            where = where.get("where", "")
+        m = SOURCE_WHERE.fullmatch(str(where or ""))
+        real, own = real_of(box, m["path"]) if m else (None, False)
+    if real is None:
+        return {"state": "refused", "code": "no_source",
+                "why": "that isn't a file your box holds"}  # fmt: skip
+    try:
+        if real.stat().st_size > SOURCE_MOST:
+            return {"state": "refused", "code": "source_too_big",
+                    "why": f"{real.name} is over {SOURCE_MOST // 1_000_000} MB"}  # fmt: skip
+        raw = real.read_bytes()
+    except OSError as why:
+        return {"state": "refused", "code": "no_source", "why": str(why)}
+    text = raw.decode("utf-8", "replace")
+    return {"state": "opened", **source_said(box, where, text, found), "text": text,
+            "path": str(real), "writes": own and os.access(real, os.W_OK),
+            "seen": hashlib.sha256(raw).hexdigest()}  # fmt: skip
+
+
+def source_save(box: Path, arg) -> dict:
+    """The person's own change to a file their box points to, saved from
+    their page on their click: written whole, in its place, only if the file
+    is still as they opened it (`seen`). A copy or a mirror is never written
+    (it would be lost); nothing is written for a model."""
+    arg = arg if isinstance(arg, dict) else {}
+    where, text, seen = (
+        str(arg.get("where", "")),
+        arg.get("text"),
+        str(arg.get("seen", "")),
+    )
+    got = source_open(box, arg if arg.get("desk") else where)
+    if got["state"] != "opened":
+        return got
+    if got.get("own") and not got["writes"]:
+        return {"state": "refused", "code": "source_unsaved",
+                "why": f"{got['file']} can't be changed by you"}  # fmt: skip
+    if not got["writes"]:
+        return {"state": "refused", "code": "source_copy",
+                "why": f"{got['file']} here is a copy; change it where it lives"}  # fmt: skip
+    if not isinstance(text, str) or len(text.encode()) > SOURCE_MOST:
+        return {"state": "refused", "code": "source_too_big",
+                "why": f"a file of at most {SOURCE_MOST // 1_000_000} MB"}  # fmt: skip
+    if not hmac.compare_digest(seen.encode(), got["seen"].encode()):
+        return {"state": "refused", "code": "source_moved",
+                "why": f"{got['file']} changed since you opened it"}  # fmt: skip
+    real = Path(got["path"])
+    text = text.replace("\r\n", "\n")  # a browser sends a textarea's lines so
+    if "\r\n" in got["text"]:
+        text = text.replace("\n", "\r\n")  # the file's own line ends kept
+    tmp = real.with_name(f".{real.name}.saving")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as out:
+            out.write(text)
+        shutil.copymode(real, tmp)
+        os.replace(tmp, real)
+    except OSError as why:
+        tmp.unlink(missing_ok=True)
+        return {"state": "refused", "code": "source_unsaved", "why": str(why)}
+    return {"state": "saved", "file": got["file"],
+            "seen": hashlib.sha256(text.encode()).hexdigest()}  # fmt: skip
+
+
+#: what the person brought onto their desk, beside the box: files, folders
+#: and boxes of theirs, each by where it lives
+DESK = "desk.json"
+#: the most things on the desk, and the most a folder's listing shows
+DESK_MOST = 60
+LISTED_MOST = 500
+
+
+def home_path(path: str) -> Path | None:
+    """A place in the person's own home folder, as it really is (links
+    followed), or None: the file browser and the desk go nowhere else."""
+    try:
+        real = Path(os.path.expanduser(str(path or "~"))).resolve()
+    except (OSError, RuntimeError):
+        return None
+    home = Path.home().resolve()
+    return real if real == home or home in real.parents else None
+
+
+def write_json(path: Path, doc) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".new")
+    tmp.write_text(json.dumps(doc, indent=1))
+    os.replace(tmp, path)
+
+
+def desk_of(box: Path) -> list[dict]:
+    try:
+        rows = json.loads((state(box) / DESK).read_text())
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("path"), str)]
+
+
+def on_desk(box: Path, path: str) -> Path | None:
+    """A file on the person's desk, or in a folder on it, as it really is;
+    None for anything else, so nothing else opens or saves by this way."""
+    real = home_path(path)
+    if real is None:
+        return None
+    for r in desk_of(box):
+        put = home_path(r["path"])
+        if put is not None and (real == put or put in real.parents):
+            return real
+    return None
+
+
+def files_listed(box: Path, arg) -> dict:
+    """One folder of the person's home, for their page's file browser: its
+    folders and files, folders first, hidden ones only when asked, each
+    with its size and when it changed. Only the person's; nothing is read
+    but names and sizes."""
+    arg = arg if isinstance(arg, dict) else {"dir": arg}
+    here = home_path(str(arg.get("dir") or "~"))
+    if here is None or not here.is_dir():
+        return {"state": "refused", "code": "no_folder",
+                "why": "that isn't a folder in your home"}  # fmt: skip
+    hidden = bool(arg.get("hidden"))
+    rows = []
+    try:
+        with os.scandir(here) as it:
+            for e in it:
+                if e.name.startswith(".") and not hidden:
+                    continue
+                try:
+                    st = e.stat()
+                    folder = e.is_dir()
+                except OSError:
+                    continue
+                rows.append({"name": e.name, "path": str(here / e.name),
+                             "kind": "folder" if folder else "file",
+                             "size": 0 if folder else st.st_size,
+                             "changed": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime)),
+                             "box": folder and (Path(e.path) / "kernel.json").is_file()})  # fmt: skip
+    except OSError as why:
+        return {"state": "refused", "code": "no_folder", "why": str(why)}
+    rows.sort(key=lambda r: (r["kind"] != "folder", r["name"].lower()))
+    home = Path.home().resolve()
+    up = str(here.parent) if here != home else ""
+    return {"state": "listed", "dir": str(here), "up": up, "home": str(home),
+            "files": rows[:LISTED_MOST], "more": max(len(rows) - LISTED_MOST, 0),
+            "desk": [r["path"] for r in desk_of(box)]}  # fmt: skip
+
+
+def desk_listed(box: Path) -> dict:
+    out = []
+    for r in desk_of(box):
+        real = home_path(r["path"])
+        if real is None or not real.exists():
+            out.append({**r, "gone": True})
+            continue
+        kind = (
+            "box"
+            if (real / "kernel.json").is_file()
+            else "folder"
+            if real.is_dir()
+            else "file"
+        )
+        out.append({**r, "kind": kind, "name": real.name, "project": project_of(real / "x" if real.is_dir() else real)})  # fmt: skip
+    return {"state": "listed" if out else "empty", "desk": out}
+
+
+def desk_add(box: Path, path) -> dict:
+    """Bring a file, a folder or a box onto the person's desk, by where it
+    lives: nothing is copied. The person's own act, from their page."""
+    real = home_path(str(path or ""))
+    if real is None or not real.exists():
+        return {"state": "refused", "code": "no_folder",
+                "why": "that isn't a file or folder in your home"}  # fmt: skip
+    rows = [r for r in desk_of(box) if home_path(r["path"]) != real]
+    if len(rows) >= DESK_MOST:
+        return {"state": "refused", "code": "desk_full",
+                "why": f"the desk holds {DESK_MOST} things"}  # fmt: skip
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rows.insert(0, {"path": str(real), "since": since})
+    write_json(state(box) / DESK, rows)
+    return {"state": "on_desk", "name": real.name}
+
+
+def desk_drop(box: Path, path) -> dict:
+    """Put a thing away from the desk; the thing itself is untouched."""
+    real = home_path(str(path or ""))
+    rows = desk_of(box)
+    keep = [r for r in rows if home_path(r["path"]) != real]
+    if real is None or len(keep) == len(rows):
+        return {"state": "refused", "code": "not_on_desk",
+                "why": "that isn't on your desk"}  # fmt: skip
+    write_json(state(box) / DESK, keep)
+    return {"state": "put_away", "name": real.name}
+
+
+#: the most files a folder on the desk is searched in, and lines given back
+SEARCH_FILES = 4000
+SEARCH_LINES = 40
+WORDS = re.compile(r"[A-Za-z0-9][A-Za-z0-9_'-]{1,}")
+
+
+def desk_ask(box: Path, arg) -> dict:
+    """Ask a thing on the desk. A box is asked as the kernel answers it. A
+    folder or a file is searched by code for the question's words, each
+    line found with where it is (nothing leaves this machine, no model). A
+    file can also be asked of the person's own model on this machine
+    (`model`), through the line, and what it says is marked as said by
+    that model and checked by nothing."""
+    arg = arg if isinstance(arg, dict) else {}
+    real = on_desk(box, str(arg.get("path", "")))
+    question = str(arg.get("question", "")).strip()[:500]
+    if real is None:
+        return {"state": "refused", "code": "not_on_desk",
+                "why": "that isn't on your desk"}  # fmt: skip
+    if not question:
+        return {
+            "state": "refused",
+            "code": "no_question",
+            "why": "a question needs words",
+        }
+    if (real / "kernel.json").is_file():
+        got = read_box(box, real, question)
+        if got.get("state") == "refused":
+            return got
+        served = [{**source_said(real, str(s.get("where", "?"))), "text": str(s.get("text", ""))}
+                  for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
+        return {"state": "answered", "by": "your box, by code", "passages": served}
+    if arg.get("model"):
+        if not real.is_file():
+            return {"state": "refused", "code": "not_a_file",
+                    "why": "a model is asked about one file"}  # fmt: skip
+        try:
+            ask = the_local_model(box)
+        except LineClosed as why:
+            return {"state": "refused", "code": "line_closed",
+                    "why": f"the line to this machine's models is closed: {why}"}  # fmt: skip
+        except (OSError, ValueError, KeyError) as why:
+            return {
+                "state": "refused",
+                "code": "model_json",
+                "why": f"model.json: {why}",
+            }
+        if ask is None:
+            return {"state": "refused", "code": "no_model",
+                    "why": "no model.json names a model on this machine"}  # fmt: skip
+        text = real.read_text(errors="replace")[:24000]
+        try:
+            said = ask("You are given one of the person's own files. Answer their "
+                       "question about it plainly and briefly, from the file alone; "
+                       "say so if the file doesn't say.",
+                       f"The file, {real.name}:\n\n{text}\n\nTheir question: {question}")  # fmt: skip
+        except (OSError, ValueError, KeyError) as why:
+            return {"state": "refused", "code": "model_failed", "why": str(why)}
+        return {"state": "answered", "by": getattr(ask, "to", "your model"),
+                "said": str(said).strip()[:4000], "passages": []}  # fmt: skip
+    want = {w.lower() for w in WORDS.findall(question) if len(w) > 2}
+    if not want:
+        return {
+            "state": "refused",
+            "code": "no_question",
+            "why": "a question needs words",
+        }
+    files = [real] if real.is_file() else []
+    if real.is_dir():
+        for root, dirs, names in os.walk(real):
+            dirs[:] = [
+                d
+                for d in dirs
+                if not d.startswith(".") and d not in ("node_modules", "__pycache__")
+            ]
+            files += [Path(root) / n for n in names if not n.startswith(".")]
+            if len(files) >= SEARCH_FILES:
+                break
+    found = []
+    for f in files[:SEARCH_FILES]:
+        try:
+            if f.stat().st_size > SOURCE_MOST:
+                continue
+            raw = f.read_bytes()
+        except OSError:
+            continue
+        if b"\0" in raw[:1024]:
+            continue
+        for i, row in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+            have = {w.lower() for w in WORDS.findall(row)}
+            hits = len(want & have)
+            if hits:
+                found.append((-hits, str(f), i, row.strip()[:300]))
+    found.sort()
+    passages = [{**source_said(box, f"{p}:{i}", None, (Path(p), True, i)), "desk": p,
+                 "text": row} for _, p, i, row in found[:SEARCH_LINES]]  # fmt: skip
+    return {"state": "answered", "by": "code, no model", "passages": passages,
+            "more": max(len(found) - SEARCH_LINES, 0)}  # fmt: skip
 
 
 #: the last question each box was asked through this door, in this process's
@@ -898,12 +1554,24 @@ def local_ask(url: str, model: str, timeout: float = 300):
 
 def the_local_model(box: Path):
     """The model the person named in model.json beside the box, {"url": ...,
-    "model": ...}, or None. Only a model on this machine."""
+    "model": ...}, or None. Only a model on this machine, and only through
+    the line: a model at the line's address while it is closed is refused
+    (LineClosed), not tried."""
     f = state(box) / "model.json"
     if not f.exists():
         return None
     doc = json.loads(f.read_text())
-    return local_ask(str(doc["url"]), str(doc["model"]))
+    url = str(doc["url"])
+    if (
+        urllib.parse.urlparse(url).netloc == line_at()
+        and line_state()["state"] != "open"
+    ):
+        raise LineClosed(line_state().get("why", "closed"))
+    return local_ask(url, str(doc["model"]))
+
+
+class LineClosed(Exception):
+    """The line to this machine's models is closed: no session holds it."""
 
 
 def models(box: Path) -> dict:
@@ -924,6 +1592,9 @@ def draft(box: Path, question: str, ask=None, door: str = "") -> dict:
     if ask is None:
         try:
             ask = the_local_model(box)
+        except LineClosed as why:
+            return {"state": "refused", "code": "line_closed",
+                    "why": f"the line to this machine's models is closed: {why}"}  # fmt: skip
         except (OSError, ValueError, KeyError) as why:
             return {
                 "state": "refused",
@@ -1056,6 +1727,28 @@ PLAIN = {
                    "Take things off it: provider stored shelf lists them, and provider remove or provider archive takes them away. A shelf holds 200 things or 50 MB."),
     "not_on_shelf": ("There's nothing by that name on this project's shelf.",
                      "See what is there (shelf_list): each shows the name to ask for."),
+    "line_closed": ("The line to the models on this machine is closed, so no model was asked.",
+                    "It opens with a session, or your page, and closes 30 minutes after the last lookup or at Stop on Home. Start a session and ask again."),
+    "no_source": ("That isn't a file your box holds, so it wasn't opened.",
+                  "Open a file from a passage's own line, on an answer or a card."),
+    "source_too_big": ("That file is too big to open here, so nothing was opened or saved.",
+                       "Open it where it lives; this page opens files of up to a megabyte."),
+    "source_copy": ("This is a copy your box keeps, so it wasn't changed.",
+                    "Change the file where it lives; the copy is made again from it."),
+    "source_moved": ("The file changed since you opened it, so your change wasn't saved over it.",
+                     "Copy what you wrote, open the file again, and put your change back in."),
+    "source_unsaved": ("The file couldn't be written, so nothing was saved.",
+                       "Check the file can be changed by you, and save again."),
+    "no_folder": ("That isn't a file or folder in your home folder, so nothing was done.",
+                  "Pick one from the file browser on your page; it shows your home folder and what's in it."),
+    "desk_full": ("Your desk is full, so nothing more was put on it.",
+                  "Put something away from your desk first (Put away, on its card)."),
+    "not_on_desk": ("That isn't on your desk, so nothing was done.",
+                    "Bring it in from the file browser first."),
+    "not_a_file": ("Your model is asked about one file at a time, so nothing was asked.",
+                   "Open a file from this folder and ask your model about it there."),
+    "no_lookups": ("That lookup server isn't running, so there was nothing to stop.",
+                   "Look at Home again: it lists the ones running now, each with its own Stop."),
     "no_report": ("That isn't a report this makes.",
                   "The reports are: todo (what you wrote down to do), coming-up (dates in your files in the next two weeks), on-this-day (what you wrote on this date in earlier years), people (everyone your files name, a line each), ref-check (links and file:line places that no longer hold), pii-audit (where personal numbers sit, never the numbers), secrets-audit (where passwords and keys sit, never the values) and minutes (decisions and open actions)."),
     "reads_one_folder": ("Your record reads your files from more than one place, and this reads only one folder, so it wasn't done.",
@@ -1126,6 +1819,10 @@ PLAIN = {
                        "Name them first: provider share_person name=NAME key=KEY, with the key they gave you."),
     "no_grant": ("This session hasn't been let into your files, so nothing ran and nothing was given.",
                  "Say yes to it on your seal page (it shows as a session asking to read your files); it lasts until the session ends."),
+    "no_such_box": ("That isn't a box you listed, so nothing was asked or given.",
+                    "Only the boxes in boxes.txt beside your record can be asked for; add one there if you mean it to be."),
+    "nothing_beside": ("There was nothing to ask beside each other, or too many places at once.",
+                       "Drop a card on one of your boxes, or one box on another: up to four places at once."),
     "job_refused": ("That job couldn't be run.",
                     "Nothing ran. The reason it gave says what to fix first: a job with a network line, a sandbox program that is missing (name a Python that has Kartikeya in kart-python beside your record), or a resource group that isn't running."),
     "no_such_job": ("That isn't a job this session queued.",
@@ -1449,6 +2146,7 @@ def stop(box: Path, subject: str) -> dict:
         subject not in scopes(box)
         and subject not in skill_seals(box)
         and subject not in grant_seals(box)
+        and subject not in standing_seals(box)
         and subject not in share_seals(box)
     ):
         return {
@@ -2256,6 +2954,7 @@ PERSONS_DOORS = {
     HERE / "seal_page.py": "the seal page",
     HERE / "seal_prompt.py": "the seal prompt",
     HERE / "seal_helper.py": "the seal helper",
+    HERE / "model_line.py": "the line to this machine's models",
 }
 #: the command set_up.py saves for the person's door (`--write command`)
 PERSONS_COMMAND = "provider"
@@ -3599,12 +4298,13 @@ def grant_seals(box: Path) -> dict:
     return {e["seal"]: g for g, e in grants_known(box).items()}
 
 
-def grant_of(where, session, known: dict | None = None) -> tuple[str, str, str]:
+def grant_of(where, session, known: dict | None = None, key: str = "") -> tuple[str, str, str]:  # fmt: skip
     """(its id, its folder, the words the person seals) for a session in a
-    folder; an id of "" when either is missing. A session that ended and
-    started again (resumed, under the same id) asks anew: its words say
-    which asking this is, so an ended yes never opens again."""
-    folder = task_folder(where)
+    folder, or (key) for one of the person's boxes; an id of "" when either
+    is missing. A session that ended and started again (resumed, under the
+    same id) asks anew: its words say which asking this is, so an ended yes
+    never opens again."""
+    folder = key or task_folder(where)
     if not folder or not isinstance(session, str) or not session.strip():
         return "", folder, ""
     data = f"for: {folder}\nsession: {session.strip()}\n"
@@ -3615,28 +4315,73 @@ def grant_of(where, session, known: dict | None = None) -> tuple[str, str, str]:
     return hashlib.sha256(data.encode()).hexdigest()[:12], folder, data
 
 
-def grant_ask(box: Path, where, session) -> dict:
+def model_here(box: Path) -> bool:
+    """Whether the person said the model at these doors runs on this machine
+    (a file named model-here beside the box). The line is the machine's
+    edge: a model on it may be told the names of their boxes; one that
+    isn't, never. This door can't see where its model runs (the model is
+    the client's), so it is never guessed: only the person says it, in this
+    one place, and it is off until they do."""
+    return (state(box) / "model-here").exists()
+
+
+def box_key(box: Path, named) -> tuple[str, dict | None]:
+    """The grant key for one of the person's boxes by its name, or a refusal.
+    The refusal names the boxes there are only where the person said the
+    model is on this machine (model_here): their names say something of
+    their life, and a model elsewhere is never told them. No name: ("",
+    None), a folder's grant."""
+    if named is None or named == "":
+        return "", None
+    b = box_named(box, named)
+    if b is None:
+        if model_here(box):
+            there = ", ".join(box_name(p) for p in person_boxes(box)) or "none listed"
+            said = f"(their boxes: {there})"
+        else:
+            said = "(ask the person which of their boxes they mean)"
+        return "", {"state": "refused", "code": "no_such_box",
+                    "why": f"no box of the person's named {str(named)[:80]!r} {said}"}  # fmt: skip
+    return BOX_KEY + str(b), None
+
+
+def grant_ask(box: Path, where, session, named=None) -> dict:
     """Ask the person, once, to let this session read from their files while
-    it works in this folder. It is proposed through the kernel under a
-    question of its own; sealed, every tool answers this session directly
-    until the session ends or the person stops it. Asking again says where
-    it stands and proposes nothing twice."""
+    it works in this folder, or (named) from one of their own boxes. It is
+    proposed through the kernel under a question of its own; sealed, every
+    tool answers this session directly until the session ends or the person
+    stops it. Asking again says where it stands and proposes nothing twice."""
+    key, no = box_key(box, named)
+    if no:
+        return no
     known = grants_known(box)
-    gid, folder, data = grant_of(where, session, known)
+    gid, folder, data = grant_of(where, session, known, key)
     if not gid:
         return {"state": "refused", "code": "no_grant",
                 "why": "no folder or no session to ask a grant for"}  # fmt: skip
     if gid in known and not known[gid].get("ended"):
-        if granted(box, where, session):
+        if granted(box, where, session, named):
             return {"state": "granted", "grant": gid, "for": folder}
-        if known[gid]["seal"] in waiting_seals(box):
-            return {"state": "waiting", "seal": known[gid]["seal"], "grant": gid}
+        owed = waiting_seals(box)
+        if known[gid]["seal"] in owed:
+            offer = next((e["seal"] for e in standings_known(box).values()
+                          if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
+            return {"state": "waiting", "seal": known[gid]["seal"], "grant": gid,
+                    **({"offer": offer} if offer else {})}  # fmt: skip
+    sid = standing_for(box, folder)
+    if sid:  # the person said yes from now on here: not asked again
+        known[gid] = {"seal": standings_known(box)[sid]["seal"], "standing": sid,
+                      "for": folder, "session": session.strip(),
+                      "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
+        (state(box) / "grants.json").write_text(json.dumps(known, sort_keys=True))
+        return {"state": "granted", "grant": gid, "for": folder, "standing": True}
     asked = asked_of_kernel(box, f"grant {gid}")
     if asked.get("state") == "refused":
         return asked
-    prop = {"path": f"grants/{gid}.md", "data": data, "cites": [],
-            "claim": f"a session working in {Path(folder).name} asks to read from "
-                     "your files until it ends"}  # fmt: skip
+    claim = (f"a session asks to read from {folder_said(folder)} until it ends"
+             if key else f"a session working in {Path(folder).name} asks to read "
+             "from your files until it ends")  # fmt: skip
+    prop = {"path": f"grants/{gid}.md", "data": data, "cites": [], "claim": claim}
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "suggestions.jsonl"
         f.write_text(json.dumps(prop) + "\n")
@@ -3650,8 +4395,282 @@ def grant_ask(box: Path, where, session) -> dict:
     (state(box) / "grants.json").write_text(json.dumps(known, sort_keys=True))
     if subject not in waiting_seals(box):  # sealed before, for this same session
         return {"state": "granted", "grant": gid, "for": folder}
+    offer = standing_offer(box, folder)
     ask_here(box, subject)
-    return {"state": "waiting", "seal": subject, "grant": gid}
+    return {"state": "waiting", "seal": subject, "grant": gid,
+            **({"offer": offer} if offer else {})}  # fmt: skip
+
+
+# ── the person's boxes: what they set up to work from ───────────────────────
+#: how many files of a box's folders are counted, at most, so a box over a
+#: whole disk is said as "more than" rather than walked to its end
+BOX_FILES_MOST = 20_000
+
+
+def person_boxes(box: Path) -> list[Path]:
+    """The boxes the person listed in boxes.txt beside this one, one a line
+    (a # starts a note), each a folder the kernel made. Theirs to write: a
+    model's door has no verb for it, and the guard keeps a tool's hands off
+    what is kept beside the box."""
+    f = state(box) / "boxes.txt"
+    try:
+        lines = f.read_text(encoding="utf-8").splitlines() if f.is_file() else []
+    except (OSError, UnicodeDecodeError):
+        return []
+    out = []
+    for ln in lines:
+        ln = ln.split("#", 1)[0].strip()
+        p = Path(os.path.expanduser(ln)) if ln else None
+        if p is not None and p.is_absolute() and (p / "kernel.json").is_file():
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def box_name(b: Path) -> str:
+    """A box as the person and a model name it: its project, or
+    PROJECT/PART for a box under PROJECT/parts/PART/."""
+    here = b.parent if b.name == "box" else b
+    if here.parent.name == "parts":
+        return f"{here.parent.parent.name}/{here.name}"
+    return here.name
+
+
+#: a grant for one of the person's boxes is kept under this, then the box's
+#: path, where a folder's grant is kept under the folder: a folder is always
+#: whole, so the two never meet
+BOX_KEY = "box:"
+
+
+def box_named(box: Path, name) -> Path | None:
+    """The person's own box by the name a model gives (work, work/clients),
+    or None: only a box they listed in boxes.txt is ever one."""
+    if not isinstance(name, str) or not name.strip():
+        return None
+    want = name.strip().strip("/")
+    return next((b for b in person_boxes(box) if box_name(b) == want), None)
+
+
+def folder_said(folder: str) -> str:
+    """A grant's folder as the person reads it: a folder by its name, one of
+    their boxes as "your box NAME"."""
+    if folder.startswith(BOX_KEY):
+        return f"your box {box_name(Path(folder[len(BOX_KEY) :]))}"
+    return Path(folder).name or folder
+
+
+def box_said(b: Path) -> dict:
+    """One box as the person sees it: its name, the project it is part of,
+    the folders it reads and how many files they hold, the stacks beside it,
+    and how many things wait on their seal there. Nothing in it is read but
+    its own settings, its folders' names, and what Willow says waits."""
+    try:
+        made = json.loads((b / "kernel.json").read_text())
+    except (OSError, ValueError):
+        made = {}
+    reads = dict(made.get("sources") or {}) if isinstance(made, dict) else {}
+    if not reads and isinstance(made, dict) and made.get("pile"):
+        reads = {"pile": made["pile"]}
+    here = b.parent if b.name == "box" else b
+    project, _, part = box_name(b).partition("/")
+    files, more = 0, False
+    for folder in reads.values():
+        for _, _, names in os.walk(str(folder)):
+            files += len(names)
+            if files > BOX_FILES_MOST:
+                more = True
+                break
+        if more:
+            break
+    run = willow(SEALS_WAITING, "--box", str(b))
+    waits = (sum(1 for ln in run.stdout.splitlines() if ln.startswith("waiting on your seal:"))
+             if run.returncode != 2 else None)  # fmt: skip
+    return {"box": str(b), "project": project, "part": part,
+            "reads": {str(k): str(v) for k, v in reads.items()},
+            "files": min(files, BOX_FILES_MOST), "more": more,
+            "stacks": sorted(f.name for f in here.glob("*.md")),
+            "waits": waits}  # fmt: skip
+
+
+#: how many places one question is asked beside each other in, at most
+BESIDE_MOST = 4
+#: the person's own record, among the places asked beside each other
+HERE_SAID = "@"
+
+
+def beside(box: Path, arg) -> dict:
+    """The person's own question asked of several places beside each other
+    (mockup 10: drop a card on another and they are asked beside): their
+    record (HERE_SAID) and their own boxes by name, each by the kernel's
+    bite, each answer kept apart, and a place that holds nothing said as
+    0. By code alone: no model is asked, nothing is sent or written down
+    but the boxes' indexes, kept beside this box."""
+    arg = arg if isinstance(arg, dict) else {}
+    question = str(arg.get("question") or "").strip()[:500]
+    named = arg.get("boxes")
+    named = [str(n).strip() for n in named if str(n).strip()] if isinstance(named, list) else []  # fmt: skip
+    named = list(dict.fromkeys(named))
+    if not named:
+        return {"state": "refused", "code": "nothing_beside",
+                "why": "no place to ask: your record (@) or a box of yours by name"}  # fmt: skip
+    if len(named) > BESIDE_MOST:
+        return {"state": "refused", "code": "nothing_beside",
+                "why": f"at most {BESIDE_MOST} places are asked beside each other"}  # fmt: skip
+    places = []
+    for n in named:
+        b = None if n == HERE_SAID else box_named(box, n)
+        if n != HERE_SAID and b is None:
+            return {"state": "refused", "code": "no_such_box",
+                    "why": f"no box of yours named {n[:80]!r}"}  # fmt: skip
+        places.append((n, b))
+    if not question:  # the places, waiting for a question
+        return {"state": "asking", "question": "",
+                "beside": [{"place": n, "passages": [], "found": 0} for n, _ in places]}  # fmt: skip
+    out = []
+    for n, b in places:
+        got = ask_own(box, question) if b is None else read_box(box, b, question)
+        if got.get("state") == "refused":
+            return got
+        served = [{**source_said(b or box, str(s.get("where", "?"))),
+                   "text": str(s.get("text", "")), "box": n}
+                  for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
+        out.append({"place": n, "passages": served, "found": len(served)})
+    held = sum(p["found"] for p in out)
+    return {
+        "state": "populated" if held else "empty",
+        "question": question,
+        "beside": out,
+    }
+
+
+def boxes_listed(box: Path) -> dict:
+    """For the person: each box they listed, said as box_said says it, a
+    project's own box before its parts."""
+    out = [box_said(b) for b in person_boxes(box)]
+    out.sort(key=lambda d: (d["project"], d["part"] != "", d["part"]))
+    return {"state": "listed" if out else "empty", "boxes": out}
+
+
+# ── the ladder: asked once, answered; twice, noticed; three times, offered ──
+# willow-bot's repetition ladder, and Willow's asked-again, on the person's
+# yeses (the owner's ruling, 2026-12-01: "the parts where the system learns
+# from the user and stops asking so much", counting "just the yeses per box
+# for now"). Each yes a session was given in a folder counts; a decline never
+# does. The third, and every third after, offers a yes from now on for that
+# folder, sealed by the person like any other and ended by Stop. Offering is
+# all the runtime does: the yes stays theirs.
+LADDER = 3
+
+
+def standings_known(box: Path) -> dict:
+    """Every yes-from-now-on offered here: its id → its seal, folder and stack."""
+    f = state(box) / "standing.json"
+    try:
+        doc = json.loads(f.read_text()) if f.exists() else {}
+    except ValueError:
+        doc = {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def stack_print(box: Path) -> str:
+    """The fingerprint of the stacks beside the box (each *.md there, by name
+    and words): a yes from now on was given for the box as it was then made,
+    and is asked again once its stacks change."""
+    h = hashlib.sha256()
+    for f in sorted(box.parent.glob("*.md")):
+        try:
+            h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+        except OSError:
+            continue
+    return h.hexdigest()[:16]
+
+
+def stack_for(box: Path, folder: str) -> str:
+    """The stacks a yes from now on was given under: one of the person's
+    boxes, its own (the *.md beside it); a folder, those beside this box."""
+    if folder.startswith(BOX_KEY):
+        return stack_print(Path(folder[len(BOX_KEY) :]))
+    return stack_print(box)
+
+
+def yeses(box: Path, folder: str) -> int:
+    """How many sessions the person said yes to in this folder, each its own
+    seal on the record. One let in by a yes from now on isn't counted again."""
+    done = seals_settled(box)
+    return sum(1 for e in grants_known(box).values()
+               if e.get("for") == folder and not e.get("standing")
+               and done.get(e.get("seal")) == "seal")  # fmt: skip
+
+
+def standing_data(folder: str, stack: str, n: int, k: int = 0) -> str:
+    """The words a yes from now on seals. k is how many were offered here
+    before, so each offer is its own and an old seal never stands for it."""
+    return (f"for: {folder}\nfrom now on: every session working here\n"
+            f"stack: {stack}\nafter yeses: {n}\n"
+            + (f"offered before: {k}\n" if k else ""))  # fmt: skip
+
+
+def standing_for(box: Path, folder: str) -> str:
+    """The yes from now on that stands for this folder, by its id, or "":
+    sealed (the kernel says so, by that seal, in those words), not stopped,
+    and the box's stacks as they were when it was given."""
+    off, stack = stopped(box), stack_for(box, folder)
+    for sid, e in standings_known(box).items():
+        if e.get("for") != folder or e.get("seal") in off or e.get("stack") != stack:
+            continue
+        doc = asked_of_kernel(box, f"standing {sid}")
+        data = standing_data(folder, stack, e.get("after", 0), e.get("before", 0))
+        if (doc.get("state") == "sealed" and doc.get("by") == e["seal"]
+                and doc.get("answer") == data):  # fmt: skip
+            return sid
+    return ""
+
+
+def standing_offer(box: Path, folder: str) -> str:
+    """Offer a yes from now on here when this is the third yes, or every
+    third after, and none is offered and waiting already: its seal, or ""."""
+    n, known, owed = yeses(box, folder), standings_known(box), waiting_seals(box)
+    if n < LADDER - 1 or (n + 1) % LADDER:
+        return ""
+    waits = next((e["seal"] for e in known.values()
+                  if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
+    if waits:
+        return waits
+    stack, done = stack_for(box, folder), seals_settled(box)
+    # one offer for each three yeses: stopped, declined or let be, the next
+    # waits for three more. Only a yes the person gave, ended by their stacks
+    # changing rather than by them, is offered again at once.
+    if any(e.get("for") == folder and e.get("after") == n
+           and not (e.get("stack") != stack and done.get(e.get("seal")) == "seal"
+                    and e.get("seal") not in stopped(box))
+           for e in known.values()):  # fmt: skip
+        return ""
+    k = sum(1 for e in known.values() if e.get("for") == folder)
+    data = standing_data(folder, stack, n, k)
+    sid = hashlib.sha256(data.encode()).hexdigest()[:12]
+    if asked_of_kernel(box, f"standing {sid}").get("state") == "refused":
+        return ""
+    prop = {"path": f"grants/standing-{sid}.md", "data": data, "cites": [],
+            "claim": (f"every session may read from {folder_said(folder)} from now "
+                      "on, without asking you" if folder.startswith(BOX_KEY)
+                      else f"every session working in {Path(folder).name} may read "
+                      "from your files from now on, without asking you")}  # fmt: skip
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "suggestions.jsonl"
+        f.write_text(json.dumps(prop) + "\n")
+        run = willow("kernel.py", "propose", "--box", str(box), "--file", str(f))
+    subject = next((w for w in run.stdout.split() if w.startswith("proposal:")), None)
+    if run.returncode == 2 or "refused" in run.stdout or subject is None:
+        return ""
+    known[sid] = {"seal": subject, "for": folder, "stack": stack, "after": n,
+                  "before": k,
+                  "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
+    (state(box) / "standing.json").write_text(json.dumps(known, sort_keys=True))
+    return subject
+
+
+def standing_seals(box: Path) -> dict:
+    return {e["seal"]: s for s, e in standings_known(box).items()}
 
 
 def ask_here(box: Path, subject: str) -> bool:
@@ -3699,16 +4718,23 @@ def worker_said(db: Path) -> str:
     return last[:400] if last.startswith("refused:") else ""
 
 
-def standing(box: Path, where, session) -> str:
-    """The grant that stands for this session in this folder, by its id, or
-    "": asked for here, sealed (the kernel says so, by that seal, in those
-    words), not stopped, and the session not ended. Nothing beside the box
-    is trusted for the yes itself."""
+def standing(box: Path, where, session, named=None) -> str:
+    """The grant that stands for this session in this folder, or (named) for
+    one of the person's boxes, by its id, or "": asked for here, sealed (the
+    kernel says so, by that seal, in those words), not stopped, and the
+    session not ended. Nothing beside the box is trusted for the yes itself."""
+    key, no = box_key(box, named)
+    if no:
+        return ""
     known = grants_known(box)
-    gid, _, data = grant_of(where or str(Path.cwd()), session, known)
+    gid, _, data = grant_of(where or str(Path.cwd()), session, known, key)
     entry = known.get(gid) if gid else None
     if not entry or entry.get("ended") or entry.get("seal") in stopped(box):
         return ""
+    if entry.get("standing"):  # let in by a yes from now on: that yes, still
+        return (
+            gid if standing_for(box, entry.get("for", "")) == entry["standing"] else ""
+        )
     doc = asked_of_kernel(box, f"grant {gid}")
     yes = (doc.get("state") == "sealed" and doc.get("by") == entry["seal"]
            and doc.get("answer") == data)  # fmt: skip
@@ -3729,22 +4755,46 @@ def grant_asked(box: Path, where, session) -> bool:
 
 
 def context_hooked(box: Path, question: str, where, session) -> dict:
-    """What a prompt hook is given: context(), and when the files hold the
-    question for a session that asked to be let in, that it did. The door
-    then says to ask with the context tool, which gives what that session
-    may have, rather than that nothing is given. No passage either way. A
-    person who turned prompt-context off is asked nothing at a prompt."""
+    """What a prompt hook is given. A session the person let in is given
+    what their files hold on the prompt, withheld, as the context tool
+    gives it, so it has looked before it asks the person anything (the
+    owner, 2026-12-03: the hook should be doing the looking). It is the
+    bite every prompt already ran, from the index kept beside the box: on
+    the owner's record the hook took 1.46 s a prompt, and 1.82 s with the
+    yes checked and the passages withheld and given. Willow's pile-serve was tried for it and
+    left out: kept in the background over that record its kernel rank took
+    14 s a question and its rungs 15 s, the same passages; its pile-rank
+    0.5 s, but none of the bite's three. Any other session: context(), the
+    page sealed for these words or whether the files hold it, and for one
+    that asked to be let in, that it did. A person who turned
+    prompt-context off is asked nothing at a prompt."""
     if not hooks_on(box)["prompt-context"]:
         return {"state": "off"}
+    asked = grant_asked(box, where, session)
+    # the kernel is asked for the yes only once there may be one: a grant
+    # still waiting on the person is seen as waiting beside the box, and no
+    # row is written on their record at each prompt to say so
+    if asked and not grant_waits(box, where, session) and granted(box, where, session):
+        return context_granted(box, question)
     got = context(box, question)
-    if got["state"] == "populated" and grant_asked(box, where, session):
+    if got["state"] == "populated" and asked:
         return {**got, "asked": True}
     return got
 
 
-def granted(box: Path, where, session) -> bool:
-    """Whether the person's yes stands for this session in this folder."""
-    return bool(standing(box, where, session))
+def grant_waits(box: Path, where, session) -> bool:
+    """Whether this session's grant here still waits on the person's seal,
+    by what Willow says waits: nothing is written on the record."""
+    known = grants_known(box)
+    gid, _, _ = grant_of(where or "", session, known)
+    entry = known.get(gid) if gid else None
+    return bool(entry) and entry.get("seal") in waiting_seals(box)
+
+
+def granted(box: Path, where, session, named=None) -> bool:
+    """Whether the person's yes stands for this session in this folder, or
+    (named) for one of their boxes."""
+    return bool(standing(box, where, session, named))
 
 
 def let_in(box: Path, kw: dict) -> bool:
@@ -3768,21 +4818,84 @@ def grant_end(box: Path, session) -> int:
 
 
 def grants_listed(box: Path) -> dict:
-    """For the person: each grant, and where it stands."""
-    owed, off = waiting_seals(box), stopped(box)
+    """For the person: each grant, and where it stands. A declined one is
+    said so, from the record's own rows, never as open."""
+    owed, off, done = waiting_seals(box), stopped(box), seals_settled(box)
     out = []
     for gid, e in sorted(grants_known(box).items(), key=lambda kv: kv[1].get("ts", "")):
         stands = ("ended" if e.get("ended") else "stopped" if e["seal"] in off
-                  else "waiting on your seal" if e["seal"] in owed else "open")  # fmt: skip
+                  else "waiting on your seal" if e["seal"] in owed
+                  else "declined" if done.get(e["seal"]) == "decline" else "open")  # fmt: skip
         out.append({"grant": gid, "for": e.get("for", ""), "seal": e["seal"],
-                    "since": e.get("ts", ""), "stands": stands})  # fmt: skip
-    return {"state": "listed" if out else "empty", "grants": out}
+                    "since": e.get("ts", ""), "stands": stands,
+                    "standing": bool(e.get("standing"))})  # fmt: skip
+    ever = []
+    for sid, e in sorted(
+        standings_known(box).items(), key=lambda kv: kv[1].get("ts", "")
+    ):
+        stack = stack_for(box, e.get("for", ""))
+        stands = ("stopped" if e["seal"] in off else "waiting on your seal" if e["seal"] in owed
+                  else "declined" if done.get(e["seal"]) == "decline"
+                  else "asks again: its stacks changed" if e.get("stack") != stack
+                  else "open" if done.get(e["seal"]) == "seal" else "not answered")  # fmt: skip
+        ever.append({"standing": sid, "for": e.get("for", ""), "seal": e["seal"],
+                     "since": e.get("ts", ""), "stands": stands,
+                     "yeses": yeses(box, e.get("for", ""))})  # fmt: skip
+    return {"state": "listed" if out or ever else "empty", "grants": out,
+            "from_now_on": ever}  # fmt: skip
 
 
-def context_granted(box: Path, question: str) -> dict:
+def read_box(box: Path, b: Path, question: str) -> dict:
+    """One of the person's own boxes asked, as read() asks this one: its
+    index kept beside this box, and nothing written beside theirs."""
+    if not str(question or "").strip():
+        return {"state": "refused", "code": "no_question",
+                "why": "a question needs words"}  # fmt: skip
+    at = state(box) / "boxes" / hashlib.sha256(str(b).encode()).hexdigest()[:12]
+    at.mkdir(parents=True, exist_ok=True)
+    run = bite(b, question, at / "index")
+    if run.returncode == 2:
+        return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
+    return json.loads(run.stdout)
+
+
+def named_box(box: Path, arg, got: dict) -> dict:
+    """An answer about one of the person's boxes, said with the box's name,
+    so the record of what left says which box: never for a refusal of a
+    name that isn't one of theirs."""
+    named = arg.get("box") if isinstance(arg, dict) else None
+    b = box_named(box, named) if named else None
+    return {**got, "box": box_name(b)} if b is not None else got
+
+
+def context_model(box: Path, arg, where, session) -> dict:
+    """The context tool: a question, or {"question", "box"}. A box named is
+    one of the person's own: read only under this session's grant for that
+    box, else said as context() says it here, never its passages."""
+    if not isinstance(arg, dict):
+        return (context_granted(box, str(arg)) if granted(box, where, session)
+                else context(box, str(arg)))  # fmt: skip
+    question, named = str(arg.get("question") or ""), arg.get("box")
+    if named is None or named == "":
+        return context_model(box, question, where, session)
+    _, no = box_key(box, named)
+    if no:
+        return no
+    if not granted(box, where, session, named):
+        return {"state": "refused", "code": "no_grant",
+                "why": f"this session has no grant for the box {named!r}: ask for "
+                       "it with grant (box) and tell the person it waits on them"}  # fmt: skip
+    return context_granted(box, question, box_named(box, named))
+
+
+def context_granted(box: Path, question: str, b: Path | None = None) -> dict:
     """Under a grant: what the files hold on these words, withheld, with
-    where each passage is from. No page is proposed and nothing waits."""
-    got = read(box, question)
+    where each passage is from. No page is proposed and nothing waits. (b)
+    one of the person's own boxes, read in place of this one, withheld by
+    this box's words all the same."""
+    got = read(box, question) if b is None else read_box(box, b, question)
+    if b is not None and got.get("state") == "sealed":
+        return {"state": "populated"}  # a page sealed there is left from there
     if got.get("state") == "sealed":
         # the kernel answers a question the person sealed a page for with
         # that seal, and serves no passage: give the page, as leave would,
@@ -3802,6 +4915,12 @@ def context_granted(box: Path, question: str) -> dict:
             if got.get("state") != "refused"
             else got
         )
+    return granted_page(box, served)
+
+
+def granted_page(box: Path, served: list) -> dict:
+    """Passages given under a grant: withheld by this box's words, each by
+    where it is from. Can't be withheld: nothing leaves."""
     try:
         texts = withhold(box, [str(s.get("text", "")) for s in served])
     except RuntimeError as why:  # can't withhold: nothing leaves
@@ -5150,6 +6269,9 @@ def event(box: Path, sent) -> dict:
 VERBS = {
     "person": {
         "read": lambda box, arg, **kw: read(box, str(arg)),
+        # the person's own question, from their own page: nothing kept for a
+        # model's propose
+        "ask": lambda box, arg, **kw: ask_own(box, str(arg)),
         "propose": lambda box, arg, **kw: propose(box),
         "leave": lambda box, arg, **kw: leave(box, Path(str(arg))),
         "sent": lambda box, arg, **kw: sent_log(box),
@@ -5177,6 +6299,29 @@ VERBS = {
         "skill_add": lambda box, arg, **kw: skill_add(box, arg),
         "skills": lambda box, arg, **kw: skills_listed(box),
         "grants": lambda box, arg, **kw: grants_listed(box),
+        # the lookup server: started by the session door and the page, seen
+        # and stopped on the page; never a model's
+        "lookups_start": lambda box, arg, **kw: lookups_start(box),
+        "lookups": lambda box, arg, **kw: {
+            "state": "listed",
+            "lookups": lookups_running(),
+        },
+        "lookups_stop": lambda box, arg, **kw: lookups_stop(str(arg or "")),
+        # a passage's file, opened and changed on the person's page: where it
+        # lives, never a copy, and only as they opened it; never a model's
+        "source": lambda box, arg, **kw: source_open(*source_box(box, arg)),
+        "source_save": lambda box, arg, **kw: source_save(*source_box(box, arg)),
+        # the file browser and the desk: what the person brings in to work
+        # with, by where it lives; never a model's
+        "files": lambda box, arg, **kw: files_listed(box, arg),
+        "desk": lambda box, arg, **kw: desk_listed(box),
+        "desk_add": lambda box, arg, **kw: desk_add(box, arg),
+        "desk_drop": lambda box, arg, **kw: desk_drop(box, arg),
+        "desk_ask": lambda box, arg, **kw: desk_ask(box, arg),
+        # the boxes they set up to work from, as they listed them
+        "boxes": lambda box, arg, **kw: boxes_listed(box),
+        # one question asked of several of their places beside each other
+        "beside": lambda box, arg, **kw: beside(box, arg),
         # sharing with another person: the identity, whom to send to, and
         # every send, receive and forward are the person's own
         # files to hand on: one matter in date order, and a feed of what
@@ -5271,11 +6416,9 @@ VERBS = {
         "propose": lambda box, arg, **kw: propose(box),
         "leave": lambda box, arg, **kw: leave_to_model(box),
         "answer": lambda box, arg, **kw: answer(box, str(arg)),
-        "context": lambda box, arg, **kw: (
-            context_granted(box, str(arg))
-            if granted(box, kw.get("where"), kw.get("session"))
-            else context(box, str(arg))
-        ),
+        "context": lambda box, arg, **kw: named_box(
+            box, arg, context_model(box, arg, kw.get("where"), kw.get("session"))
+        ),  # fmt: skip
         "draft": lambda box, arg, **kw: draft(
             box, str(arg), kw.get("ask"), kw.get("door", "")
         ),
@@ -5295,9 +6438,17 @@ VERBS = {
         "timeline": lambda box, arg, **kw: timeline_to_model(box, arg, let_in(box, kw)),
         "feed": lambda box, arg, **kw: feed_to_model(box, arg, let_in(box, kw)),
         # the one yes of a session: asked for, or where it stands
-        "grant": lambda box, arg, **kw: grant_ask(
-            box, kw.get("where"), kw.get("session")
-        ),
+        # one of the person's own boxes, by name ({"box": NAME}), or this folder
+        "grant": lambda box, arg, **kw: named_box(
+            box,
+            arg,
+            grant_ask(
+                box,
+                kw.get("where"),
+                kw.get("session"),
+                arg.get("box") if isinstance(arg, dict) else None,
+            ),
+        ),  # fmt: skip
         # a job in Kartikeya's sandbox over the folder, under that yes
         "job": lambda box, arg, **kw: job(box, arg, kw.get("where"), kw.get("session")),
         # the same, too long to wait on: queued, worked, asked for by its id
@@ -5712,8 +6863,8 @@ EVERYDAY = ("core", "page", "reports", "notes", "tasks", "shelf", "jobs")
 #: tool → (its family, {action: (the verb, what it needs, what it may take)}).
 #: A tool with one action names it "": it takes no action at all.
 TOOLS = {
-    "grant": ("core", {"": ("grant", (), ())}),
-    "context": ("core", {"": ("context", ("question",), ())}),
+    "grant": ("core", {"": ("grant", (), ("box",))}),
+    "context": ("core", {"": ("context", ("question",), ("box",))}),
     "page": ("page", {
         "read": ("read", ("question",), ()),
         "propose": ("propose", (), ()),

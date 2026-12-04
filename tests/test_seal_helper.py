@@ -207,7 +207,7 @@ def test_the_page_hands_a_seal_to_the_helper_with_the_word(
     monkeypatch.setattr(seal_page, "word_asked", lambda what: said.append(what))
     got = seal_page.decide(box, "seal", subject)  # Not now in the dialog
     assert got["state"] == "refused" and "still waits" in got["why"]
-    assert "Seal this" in said[0] and kinds(box) == before
+    assert "Allow this" in said[0] and kinds(box) == before
     monkeypatch.setattr(seal_page, "word_asked", lambda what: "a wrong word")
     got = seal_page.decide(box, "seal", subject)
     assert got["state"] == "refused" and got["wrong_word"] and kinds(box) == before

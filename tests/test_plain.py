@@ -1,7 +1,9 @@
 """Every refusal a person can meet, in plain words with one next step."""
 
+import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -75,6 +77,11 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
     if code == "model_json":
         (runtime.state(box) / "model.json").write_text(
             '{"url": "https://far.example/v1", "model": "m"}'
+        )
+        return runtime.call(box, "draft", FROST, door="pipe")
+    if code == "line_closed":  # a model at the line's address, no session holding it
+        (runtime.state(box) / "model.json").write_text(
+            json.dumps({"url": f"http://{runtime.line_at()}/v1", "model": "m"})
         )
         return runtime.call(box, "draft", FROST, door="pipe")
     if code == "model_failed":
@@ -160,6 +167,13 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         )
     if code == "no_grant":
         return runtime.call(box, "job", "ls", door="mcp", where="/w", session="s")
+    if code == "no_such_box":
+        return runtime.call(box, "grant", {"box": "attic"}, door="mcp", where="/w",
+                            session="s")  # fmt: skip
+    if code == "nothing_beside":  # the person's page, with no place to ask
+        return runtime.call(
+            box, "beside", {"question": FROST, "boxes": []}, door="page"
+        )
     if code in ("job_refused", "job_too_long"):
         got = runtime.call(box, "grant", door="mcp", where="/w", session="s")
         run = runtime.willow("kernel.py", "seal", "--box", str(box), got["seal"])
@@ -217,16 +231,72 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         )
     if code == "no_report":
         return runtime.call(box, "report", "horoscope", door="mcp")
+    if code in ("no_folder", "desk_full", "not_on_desk", "not_a_file"):
+        monkeypatch.setenv("HOME", str(box.parent))
+        if code == "no_folder":
+            return runtime.call(box, "desk_add", "/", door="page")
+        if code == "not_on_desk":
+            return runtime.call(box, "desk_drop", str(box.parent), door="page")
+        if code == "not_a_file":
+            runtime.call(box, "desk_add", str(box.parent), door="page")
+            asked = {"path": str(box.parent), "question": "frost", "model": True}
+            return runtime.call(box, "desk_ask", asked, door="page")
+        for i in range(runtime.DESK_MOST):
+            (box.parent / f"d{i}").mkdir(exist_ok=True)
+            runtime.call(box, "desk_add", str(box.parent / f"d{i}"), door="page")
+        return runtime.call(box, "desk_add", str(box.parent), door="page")
+    if code in (
+        "no_source",
+        "source_too_big",
+        "source_copy",
+        "source_moved",
+        "source_unsaved",
+    ):
+        pile = runtime.pile_of(box)
+        real = box.parent / "real-note.md"
+        real.write_text("# A note\n")
+        (pile / "real-note.md").symlink_to(real)
+        seen = hashlib.sha256(real.read_bytes()).hexdigest()
+        ask = {"where": "real-note.md:1", "text": "x", "seen": seen}
+        if code == "no_source":
+            return runtime.call(box, "source", "../away.md", door="page")
+        if code == "source_too_big":
+            return runtime.call(
+                box,
+                "source_save",
+                {**ask, "text": "x" * (runtime.SOURCE_MOST + 1)},
+                door="page",
+            )
+        if code == "source_copy":
+            return runtime.call(
+                box, "source_save", {**ask, "where": "garden.md:1"}, door="page"
+            )
+        if code == "source_moved":
+            return runtime.call(
+                box, "source_save", {**ask, "seen": "0" * 64}, door="page"
+            )
+        box.parent.chmod(0o555)  # the file may change; its folder takes no new one
+        try:
+            return runtime.call(box, "source_save", ask, door="page")
+        finally:
+            box.parent.chmod(0o755)
+    if code == "no_lookups":  # stopping a lookup server that isn't running
+        return runtime.call(box, "lookups_stop", "0" * 16, door="pipe")
     if code == "reads_one_folder":
-        # a record made from two places, which Willow's backup can't yet read
-        a, b = tmp_path_factory.mktemp("a"), tmp_path_factory.mktemp("b")
-        (a / "notes.md").write_text("The first frost comes in late October.\n")
-        (b / "garden.md").write_text("Tomatoes want sun.\n")
-        two = tmp_path_factory.mktemp("two") / "box"
-        made = runtime.willow("kernel.py", "init", "--box", str(two), "--from", f"a={a}",
-                              "--from", f"b={b}", "--key", str(two.parent / "k.key"))  # fmt: skip
-        assert made.returncode == 0, made.stderr
-        return runtime.call(two, "backup", str(usb), door="pipe")
+        # an add-on that reads one folder, refused by the kernel on a record
+        # of several places; since Willow #383 none pinned here does, so the
+        # kernel's refusal is stood in for, as it words it
+        real = runtime.willow
+
+        def one_folder_backup(*args):
+            if args[:1] != (runtime.BACKUP,):
+                return real(*args)
+            return subprocess.CompletedProcess(
+                args, 2, "", "this box reads its files where they are kept, from "
+                "several places; this reads one folder (CONST-VI-9)\n")  # fmt: skip
+
+        monkeypatch.setattr(runtime, "willow", one_folder_backup)
+        return runtime.call(box, "backup", str(usb), door="pipe")
     if code == "report_failed":
         monkeypatch.setitem(runtime.REPORTS, "todo", "no/such/todo.py")
         return runtime.call(box, "report", "todo", door="mcp")

@@ -90,7 +90,7 @@ Willow's `model-fit` says what fits a machine.
   base Jarvis is those, run in order, opening in plain words.
 - **The words.** Die-Namic's words table, for everyday life instead of a game
   table, with a column for what the model says: see "The broad fix" in
-  [OPEN.md](OPEN.md) and its two usability lists.
+  [open-found.md](open-found.md) and its two usability lists.
 - **A phone way in,** from the three ideas above.
 - **The record's words list after it is made:** a kernel command, drafted
   (`words --box DIR --words FILE`), the owner's.

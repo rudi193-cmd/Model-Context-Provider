@@ -26,6 +26,8 @@ def no_check_let_go(monkeypatch):
     """A session's start sets a program going on its own to fingerprint the
     folder. No test leaves one running behind it."""
     monkeypatch.setattr(runtime, "changed_at_start", lambda box: False)
+    # nor a lookup server: no runtime folder, no server (test_lookups sets one)
+    monkeypatch.setenv("PROVIDER_LOOKUPS", "")
 
 
 def made_box(at: Path) -> Path:

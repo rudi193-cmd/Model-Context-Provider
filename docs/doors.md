@@ -45,7 +45,7 @@ next.
 |---|---|---|
 | `doors/pipe.py` | the person | one JSON request a line in, one answer a line out |
 | `doors/mcp.py` | a model | MCP over stdio, by hand: its tools, and [its resources and prompts](#listed-and-started-by-you); asks the client's model through sampling when the client offers it, and [shows the person their seal page](#your-seal-page-in-your-assistant) when the client shows links |
-| `doors/hook.py` | a model, through its host | Prompt hook (Claude Code, and `--host` for Gemini/Codex/OpenCode): the sealed page, or one line saying nothing is sealed; for a session that asked to be let in, one line pointing at the `context` tool instead. Cursor cannot inject; use MCP |
+| `doors/hook.py` | a model, through its host | Prompt hook (Claude Code, and `--host` for Gemini/Codex/OpenCode): the sealed page, or one line saying nothing is sealed; for a session you let in, what your files hold on the prompt, withheld and framed; for one that asked and waits, one line pointing at the `context` tool. Cursor cannot inject; use MCP |
 | `doors/guard.py` | a model, through its host | Claude Code's hooks around what the assistant does: before and after a tool call, at a turn's end, at a session's start, before a summary |
 | `doors/session.py` | the person | Session start/end: each session closed for one seal; at the next start the person is told what waits (Claude `systemMessage`, Cursor `user_message` + desktop notice). Cursor also nudges after this server's MCP tools |
 
@@ -175,7 +175,7 @@ a program outside the sandbox for the file isn't stopped (a service of
 yours started with `systemd-run --user`, `ssh localhost`, another
 process's `/proc/PID/root`). The word guards still read the command first.
 The wall is a key the assistant's account can't read at all, which is the
-key pair in `OPEN.md`. And where the machine forbids a sandbox inside a
+key pair in `open-key.md`. And where the machine forbids a sandbox inside a
 sandbox (Ubuntu's AppArmor rule for unprivileged namespaces does), a
 project whose own tests make one fails them with it on.
 
@@ -376,8 +376,8 @@ What else the door tells a model's client, before any tool is called:
 
 | Tool | Actions | Group | On |
 |---|---|---|---|
-| `grant` | | core | always |
-| `context` | | core | always |
+| `grant` | (may name a `box`) | core | always |
+| `context` | (may name a `box`) | core | always |
 | `page` | `read`, `propose`, `leave`, `answer`, `draft` | page | yes |
 | `report` | | reports | yes |
 | `timeline` | | reports | yes |
@@ -391,6 +391,25 @@ What else the door tells a model's client, before any tool is called:
 
 Nine tools and about 1,200 tokens by default, where there were 26 and
 about 3,000.
+
+**A box of yours, asked for by name.** `grant` with `box` (`work`, or
+`work/clients` for a part) asks for one of the boxes you listed in
+`boxes.txt`, the way a session asks for its folder: once a session,
+sealed by you, ended with the session or by Stop. Let in, `context` with
+the same `box` reads that box alone, withheld by your record's own words;
+your other boxes, and the session's folder, stay closed to it. A name that
+isn't one of yours is refused, and the refusal never names your boxes:
+their names say something of your life, and the model at this door may
+not be on your machine. This door can't tell where its model runs (the
+model is the client's), so it never guesses. Where it is on your machine,
+a small local model that needs the names to ask for the right box, put an
+empty file named `model-here` beside your record (`BOX.runtime/`): the
+refusal then names the boxes there are. Only you can put it there: a
+model's tools are refused writing beside your record. The line is the
+machine's edge, as willow-mcp's `consent.cloud_llm` draws it. The ladder counts your yeses for
+each box on its own, and a box allowed from now on asks again when the
+stacks beside that box change. Its index is kept beside your record, so
+nothing is written beside the box.
 
 **The groups are yours to switch.** The seal page has a page for it,
 **What a model is offered**: a card for each group, with what it is for,

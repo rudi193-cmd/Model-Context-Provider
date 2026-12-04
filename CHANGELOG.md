@@ -4,6 +4,159 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your files, and a desk to bring them onto.** "Your files" on the page
+  browses your home folder. Bring in a file, a folder or a box and it sits
+  on your desk on Home, by where it lives, nothing copied. A file opens in
+  the page to change and save. A folder or a box can be asked (a box as
+  your record answers it, a folder searched by code, each line opening its
+  file), looked inside, or worked on together with a session in its own
+  project room. A file can be asked of your own model on this machine,
+  while the line is open, and what it says is marked as its own. Put
+  away takes a thing off the desk and leaves it untouched. No model can
+  list, bring in, open or ask any of it.
+- **Where an answer comes from, in words, and the file opened right there.**
+  Each passage on your page says what it is from: the project, the file's
+  own title, the heading it sits under and when the file last changed,
+  rather than only a path and a line. Click it and the file opens on the
+  page at that line. Where your box points at the file itself, you can
+  change it and Save (or Ctrl+S): it is written where it lives, and never
+  over a file that changed since you opened it. A copy opens to read only.
+  No model can open or save a file.
+- **Your local models only while you're here.** The line to the models on
+  this machine opens with your lookups and closes with them: Ollama runs at
+  its own address while a session or your page keeps them ready, and is
+  stopped 30 minutes after the last lookup, or at Stop on Home. While it is
+  closed nothing on this machine can ask a local model, and the Provider
+  says so plainly. It takes Ollama's own service being turned off; until
+  then the line stays shut and says why. Its models are your own, in your home
+  folder, so pulling one works while it is open.
+- **Your lookups kept ready.** A session starting, or your page opening,
+  starts one process for your box that keeps your record checked (Willow's
+  bite-serve), so a lookup doesn't read the whole record again: 0.61 s a
+  lookup before, 0.44 s now, on a busy machine. It answers exactly as
+  before, the same row on your record, and only for that box. Home shows it
+  under "Kept ready on this machine" with Stop; it stops by itself after 30
+  minutes with nobody asking. No model can start, see or stop it.
+- **A lookup checks your record once, not twice.** The runtime now runs on
+  a Willow whose kernel, after reading the record, adds its row by checking
+  only what's new (Willow #415), with pile-serve's faster search beside it
+  (#414). On a large record a lookup took 1.02 s and now takes 0.79 s, and
+  a prompt you let a session in on makes two. The same Willow reads a
+  record kept in several places for every report, the timeline and the
+  backup (#383), so none of them is refused there any more; if one ever
+  is, it is still said in plain words.
+- **The hook does the looking.** At every prompt, a session you let in is
+  given what your files hold on it, withheld and framed as data, as the
+  `context` tool gives it, so it has looked before it asks you anything,
+  rather than being told to go and look. It is the lookup the hook already
+  made at every prompt, with your yes checked: on a large record 1.46 s a
+  prompt before, 1.82 s now. A session still waiting on your yes writes
+  nothing on your record at a prompt.
+  Willow's pile-serve was measured for it and left out: kept in the
+  background over that record it took 14 s a question (its pile-rank,
+  0.5 s, found none of the same passages).
+- **Your box names stay on your machine.** A model that asks for a box
+  that isn't yours is now refused without being told the names of yours.
+  They say something of your life, and the model may not
+  be on your machine; the door can't tell, so it doesn't guess. An empty
+  `model-here` file beside your record says the model is here, and only
+  then the refusal names them, for a small local model that needs them.
+- **A card put over the ask box stays on top of it,** and a card dragged
+  and held still before it is let go is put down there, not flicked away.
+- **Ask beside each other.** Drop what you asked on one of your boxes, a
+  box on what you asked, or one box on another, and one question is asked
+  of each: your files and each box its own column, by file and line, and a
+  place that holds nothing says so, `Nothing here · 0`. Two boxes with no
+  question yet come out with a box to ask them; drop another box on the
+  card for another column, up to four. By code alone: no model is asked
+  and nothing is sent. Without the script it is `/beside?q=…&b=@&b=work`.
+- **What has left lately names the box** an assistant asked for or read.
+- **An assistant asks for a box of yours, the way it asks for a folder.**
+  `grant` with `box` (`work`, `work/clients`) asks for one of the boxes
+  you listed; your seal lets that session read that box alone, with
+  `context` and the same `box`, until the session ends or you stop it.
+  The card says "your box work", the box lights up on Home while it is
+  read, and Who can read lists it by name. The ladder counts your yeses
+  per box: the third offers Allow from now on for that box, which asks
+  again when the stacks beside it change. A name that isn't one of yours
+  is refused with the names that are.
+- **Your boxes come first, as a graph.** List the boxes you set up to
+  work from in `boxes.txt` beside your record, one a line, and Home puts
+  them round Willow ahead of the folders an assistant asked from: each
+  weighted by how much it holds, a project's parts hanging off it on
+  lines of their own. They drift slowly round her, held by springs and
+  making room for each other; drag one and it stays where you put it,
+  drop it on Willow for its card, Go in for each box, its folders, its
+  stacks and what waits there. The room's sky is drawn in light lines:
+  orbits at several tilts, an edge to each box, a scatter of points.
+  Without the script, each box is a link. Nothing drifts where motion is
+  turned down.
+- **A demo person to try it on.** `python demo.py --to DIR` makes one of
+  Willow's demo people (Teodora, a bookkeeper) in DIR, with her files,
+  her record and her seven boxes, sealed with a throwaway key, so the
+  page can be tried without your own files in it.
+- **It asks less once you keep saying yes.** The third time you allow a
+  session in the same project, and every third time after, its card also
+  offers **Allow from now on**. One click (and your word, where your key
+  is kept apart) allows this session and every later one there, without
+  asking you again. Who can read your files lists it, and Stop ends it for
+  every session. It also ends by itself when the stack beside your box
+  changes. A decline is never counted. Willow's ladder (asked once,
+  answered; twice, noticed; three times, offered), on your yeses.
+- **A project comes out as a card first.** Click a project on the orbit, or
+  drag it onto Willow, and a small card says where it stands; pull it apart
+  to work in it there, or Go in for its own room.
+- **A project is a room to work in.** Go in to a project and it
+  opens: whether your assistant can read your files there (Stop) or asks to
+  (Allow), its to-do list, where you add something for your assistant to do
+  (it waits for your Allow) and drop what is no longer wanted, and what
+  your assistant left on its shelf. The room also shows what is coming up
+  and what your files mark to do, made by code from them, unasked; who
+  can read your files and what left start at the edge.
+- **Home opens as mockup 10's room.** Willow at the centre with her ring,
+  your projects on the orbit, and the page's cards out in the air round
+  her, small until pulled apart: drag one, flick one you only read to the
+  edge, double-click to open it. Three sizes, Room, List and Strip (1, 2,
+  3). A card that waits on you shows only Allow and Not now until opened;
+  Decline is inside. The list is what a phone gets, and the page without
+  its script.
+- **Home is a workspace.** Your projects sit round the ring, each lit
+  while an assistant can read your files there. Under the ring, Ask your
+  files answers your own question by code, each passage by file and line,
+  with no model asked; it leaves what a model's door last read as it was.
+  Allow, Decline and Not now are answered where you click, answers stay as
+  cards in the air, a card you only read can be set aside to the edge, and
+  the page looks again by itself when something changes. Keys: `/`, `1`,
+  `2`, `3`. The page now runs one script, its own file: the CSP allows no
+  other, none inline and no eval, and every page still works without it.
+  After Allow it says only that it was allowed, not where the kernel wrote
+  it.
+- **The seal page opens on Home.** First, whether anything needs you: a
+  ring that is calm when nothing does and full when something waits, then
+  each thing that waits with its buttons. Then who can read your files
+  now, each session you let in by its folder, with Stop; and the last few
+  things that left, newest first. The other six pages moved under a
+  Workshop link, and a Strip link gives one line for a small window. A
+  grant you declined is now said to be declined, never open, here and on
+  How things stand. The first step of taking Willow's workspace mockups to
+  an everyday person; still no script on the page. The buttons say
+  Allow ("Allow: share this page", "Allow for this session"), here and in
+  the desktop dialog, and the line above each says what allowing does;
+  what they do is the same seal, with your key.
+- **What left under a grant says where it came from, at your own time.**
+  A page given to a session you let in was logged with no passages, so
+  What you've shared said "the page you sealed:" and then nothing. It now
+  names each passage by file and line, says it went under the yes you gave
+  that session, and a session's asking reads as asking, not "grant:
+  waiting". Times on the page are this machine's, not UTC. Lines logged
+  before this say their places weren't kept.
+- **The open list says only what is open.** `docs/OPEN.md` had grown to
+  1,800 lines of what was asked, built and left, in the order it happened.
+  It is now a page of what is left (owed, for the owner at the keys, theirs
+  to decide, could do, designed and not built, known and not held), each
+  line naming where its detail is. The rest moved word for word to six
+  pages beside it (`docs/open-*.md`). The key in an account of its own is
+  in use on a real record since 2026-12-01, and the list says so.
 - **With your key in an account of its own, you seal as you did, on your
   word.** `seal_helper.py` runs as the account that holds your key and
   seals or declines only when it hears your word, which your seal page asks

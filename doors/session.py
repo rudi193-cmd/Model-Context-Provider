@@ -99,6 +99,7 @@ def main(argv: list[str]) -> int:
         if event in ("SessionEnd", "sessionEnd"):
             runtime.call(box, "close", sent.get("session_id"), door="session")
         elif event in ("SessionStart", "sessionStart"):
+            runtime.call(box, "lookups_start", door="session")
             show(host, told(runtime.call(box, "owed", door="session"), host))
         elif event == "afterMCPExecution":
             # Only nudge when this server left something waiting.

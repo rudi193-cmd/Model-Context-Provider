@@ -20,7 +20,9 @@ model-context-provider/
 ├── seal_page.py                            the seal page: the person's click carries out the kernel's seal, on this machine only
 ├── seal_prompt.py                          one question in a desktop dialog: the person's yes to a session
 ├── seal_helper.py                          the keyholder's helper: it seals when it hears the person's word
+├── model_line.py                           the line to this machine's models: Ollama runs while a session is, and stops after
 ├── set_up.py                               checks Willow, the record and the words, and prints what to paste into a client
+├── demo.py                                 a demo person from Willow's demos, with the boxes they set up, to try it on
 ├── hosts.py                                the assistants that take an MCP server, and where each keeps its settings
 ├── check.py                                the check a change is held to: the pin, lint, format and the tests
 ├── bench.py                                how long a question takes, timed and compared as pyperformance does
@@ -65,7 +67,13 @@ model-context-provider/
 │   ├── keeping.md                          notes, tasks, shelves, what is kept, and bringing things in
 │   ├── background.md                       what it stands on, what stays on the machine, what has been seen working
 │   ├── base-jarvis.md                      everyone's base assistant: the layers, what fills each, what is left to build
-│   ├── OPEN.md                             what was asked, what was built, and what is left
+│   ├── OPEN.md                                 what is left: owed, at the keys, to decide, could do
+│   ├── open-handoff.md                         the first handoff held line by line, and what was added since
+│   ├── open-found.md                           what was owed and done, and what was found along the way
+│   ├── open-key.md                             the key in an account of its own: the design and how it was built
+│   ├── open-rig.md                             a model on the person's own rig: designed, not built
+│   ├── open-beside.md                          work beside this repo that the Provider is the door to
+│   ├── open-willow.md                          changes to Willow the owner decides, and the owner's own steps
 │   └── NOTES.md                            design notes that fit nowhere else
 ├── tests/                                  one file a subject; each docstring says what it holds the code to
 │   ├── conftest.py                         a box over a small pile with a test key, and what every test shares
@@ -73,14 +81,18 @@ model-context-provider/
 │   ├── test_answer.py                      a model returns one sentence, and the person seals it
 │   ├── test_backup.py                      the box and what is kept beside it, copied and checked
 │   ├── test_bench.py                       bench.py's timing and pyperformance's t-test
+│   ├── test_beside.py                      one question asked of your files and boxes beside each other, the 0 said
+│   ├── test_box_grant.py                   an assistant asking for one of the person's boxes by name; the ladder per box
 │   ├── test_boxes.py                       the boxes' stacks, words and lay.py, which never seals
 │   ├── test_bring_in.py                    notes, a calendar, an export, email or texts brought into the folder
 │   ├── test_capture.py                     one thing handed in to keep, for the person's seal
 │   ├── test_check.py                       check.py, and the hook that holds main to it
 │   ├── test_checks_kept.py                 the checks run on a model's sentence are kept and shown
+│   ├── test_desk.py                        the file browser and the desk: brought in by where it lives, the person's only
 │   ├── test_doors.py                       a door imports the runtime and nothing that decides
 │   ├── test_draft.py                       a sentence drafted by the client's model, over the sealed page only
 │   ├── test_files.py                       FILES.md names every file here, and no file that isn't
+│   ├── test_file_page.py                   a passage's file opened on the page, saved only on the person's click
 │   ├── test_grant.py                       one yes for one session in one folder
 │   ├── test_guard.py                       the guard door, decided by the runtime
 │   ├── test_hide_shell.py                  hide-shell: an allowed command handed back through the hide door, and the door
@@ -89,10 +101,13 @@ model-context-provider/
 │   ├── test_hooks_on.py                    the person's switch for the hooks: each on until turned off, the guard always
 │   ├── test_hosts.py                       the hosts table, pointed at the MCP door
 │   ├── test_index.py                       a question answered from an index of the folder, kept current
+│   ├── test_ladder.py                      three yeses in a project offer one from now on; Stop ends it
 │   ├── test_launch.py                      a Willow command run as python would, its compiled code kept
 │   ├── test_leave.py                       a page leaves only once sealed, whole
 │   ├── test_listed.py                      the resources and prompts a model's door lists
 │   ├── test_local_model.py                 a model on this machine, held to the same check
+│   ├── test_lookups.py                     the lookup server: the same bite, started and stopped by the person's doors only
+│   ├── test_model_line.py                  the line opens with a session's lookups and closes when they stop
 │   ├── test_made.py                        a timeline of one matter, and a feed of what was sealed
 │   ├── test_modern.py                      the MCP door as 2026-07-28 has it: no handshake, asked again on a retry
 │   ├── test_pin.py                         the sent log's end, pinned where the runtime can't reach
@@ -102,6 +117,7 @@ model-context-provider/
 │   ├── test_point.py                       the person shown their seal page in their own assistant, and nothing sealed by it
 │   ├── test_preview.py                     the page a scope would let leave, shown before the seal
 │   ├── test_promises.py                    what a model can never do, each with the test that holds it
+│   ├── test_prompt_given.py                the prompt hook gives a session you let in what your files hold, framed
 │   ├── test_read.py                        a read says whether the files hold a question, and no more
 │   ├── test_report.py                      a report of the person's files at a model's door
 │   ├── test_rows.py                        a row is written only when something happened
@@ -124,7 +140,8 @@ model-context-provider/
 │   ├── test_waiting.py                     what waits on the person, said so they know what it is
 │   ├── test_willow_pin.py                  Willow held to its pin, by every file of what runs
 │   ├── test_withhold.py                    names, numbers and addresses kept out of a page
-│   └── test_words.py                       a box made with the person's own words
+│   ├── test_words.py                       a box made with the person's own words
+│   └── test_your_boxes.py                  the boxes the person set up, on Home as projects with parts; the demo person
 └── .github/                                GitHub's copies of the check: a second opinion, never the gate
     ├── dependabot.yml                      keeps the workflow's actions current
     ├── pull_request_template.md            what a pull request should say
