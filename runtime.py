@@ -755,12 +755,109 @@ def bite(
     person's own boxes is read with its index beside the Provider's box,
     so nothing is written beside theirs."""
     at = at or state(box) / "index"
+    sock = lookup_socket(box, at)
+    if sock is not None and os.path.exists(sock):
+        # the box's lookup server, while one runs: the same bite, its row
+        # the same, from a process that keeps the record checked
+        run = willow(BITE_SERVE, "bite", "--at", sock, question)
+        if run.returncode != 2:
+            return run
     run = willow(
         INDEXED, "bite", "--box", str(box), "--index", str(at), "--keep", question
     )
     if run.returncode != 2:
         return run
     return willow("kernel.py", "bite", "--box", str(box), question)
+
+
+BITE_SERVE = "adapters/stdlib/bite-serve/bite_serve.py"
+#: how long a lookup server waits with nobody asking before it stops, as
+#: the page's own launcher waits (--idle 30)
+LOOKUP_IDLE = 30 * 60
+
+
+def lookups_dir() -> str:
+    """The folder lookup servers' sockets are in: this user's own runtime
+    folder ($XDG_RUNTIME_DIR), or the one PROVIDER_LOOKUPS names; set empty,
+    none at all (the tests set it so; Kart keeps its runtime folder)."""
+    return os.environ.get("PROVIDER_LOOKUPS", os.environ.get("XDG_RUNTIME_DIR", ""))
+
+
+def lookup_socket(box: Path, at: Path | None = None) -> str | None:
+    """Where the lookup server for this box and its index answers: in the
+    lookups folder (never a deep path: a socket's is at most 100 bytes),
+    named for the box, its index and the Willow that runs it, so a repin is
+    a new server. None where there is no such folder or no bite-serve in the
+    pinned Willow: then the bite is as before."""
+    run_dir = lookups_dir()
+    if not run_dir or not (Path(WILLOW) / BITE_SERVE).is_file():
+        return None
+    at = at or state(box) / "index"
+    key = f"{box.resolve()}\0{Path(at).resolve()}\0{WILLOW}"
+    name = "mcp-lookups-" + hashlib.sha256(key.encode()).hexdigest()[:16] + ".sock"
+    sock = os.path.join(run_dir, name)
+    return sock if len(os.fsencode(sock)) <= 100 else None
+
+
+def lookups_start(box: Path, at: Path | None = None) -> dict:
+    """Start the box's lookup server when none answers: Willow's bite-serve,
+    in a session of its own so it outlives the door that started it, until
+    LOOKUP_IDLE passes with nobody asking or the person stops it. What it
+    holds is the box's record checked and its index found; it bites this box
+    and no other. Asked by the session door and the page, never by a model."""
+    if not (box / "kernel.json").is_file():
+        return {"state": "off", "why": "this box holds no record's settings"}
+    at = at or state(box) / "index"
+    sock = lookup_socket(box, at)
+    if sock is None:
+        return {"state": "off", "why": "no runtime folder or no bite-serve here"}
+    if (
+        os.path.exists(sock)
+        and willow(BITE_SERVE, "status", "--at", sock).returncode == 0
+    ):
+        return {"state": "running", "socket": sock}
+    subprocess.Popen(
+        [sys.executable, "-c", LAUNCH, BITE_SERVE, "serve", "--box", str(box),
+         "--index", str(at), "--to", sock, "--for", str(LOOKUP_IDLE)],
+        cwd=WILLOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True,
+    )  # fmt: skip
+    return {"state": "started", "socket": sock}
+
+
+def lookups_running() -> list[dict]:
+    """Every lookup server of this user's that answers now: the box it
+    bites, since when, how many bites and when it was last asked."""
+    run_dir = lookups_dir()
+    if not run_dir or not os.path.isdir(run_dir):
+        return []
+    out = []
+    for name in sorted(os.listdir(run_dir)):
+        if not (name.startswith("mcp-lookups-") and name.endswith(".sock")):
+            continue
+        sock = os.path.join(run_dir, name)
+        got = willow(BITE_SERVE, "status", "--at", sock)
+        if got.returncode != 0:
+            continue
+        try:
+            doc = json.loads(got.stdout)
+        except ValueError:
+            continue
+        out.append({**doc, "id": name[len("mcp-lookups-") : -len(".sock")]})
+    return out
+
+
+def lookups_stop(which: str) -> dict:
+    """Stop one lookup server, named by the id `lookups` lists."""
+    if not re.fullmatch(r"[0-9a-f]{16}", str(which or "")) or not lookups_dir():
+        return {"state": "refused", "code": "no_lookups",
+                "why": "name a lookup server by the id the list gives"}  # fmt: skip
+    sock = os.path.join(lookups_dir(), f"mcp-lookups-{which}.sock")
+    got = willow(BITE_SERVE, "stop", "--at", sock)
+    if got.returncode != 0:
+        return {"state": "refused", "code": "no_lookups",
+                "why": "that lookup server isn't running"}  # fmt: skip
+    return {"state": "stopped", "id": which}
 
 
 def read(box: Path, question: str) -> dict:
@@ -1110,6 +1207,8 @@ PLAIN = {
                    "Take things off it: provider stored shelf lists them, and provider remove or provider archive takes them away. A shelf holds 200 things or 50 MB."),
     "not_on_shelf": ("There's nothing by that name on this project's shelf.",
                      "See what is there (shelf_list): each shows the name to ask for."),
+    "no_lookups": ("That lookup server isn't running, so there was nothing to stop.",
+                   "Look at Home again: it lists the ones running now, each with its own Stop."),
     "no_report": ("That isn't a report this makes.",
                   "The reports are: todo (what you wrote down to do), coming-up (dates in your files in the next two weeks), on-this-day (what you wrote on this date in earlier years), people (everyone your files name, a line each), ref-check (links and file:line places that no longer hold), pii-audit (where personal numbers sit, never the numbers), secrets-audit (where passwords and keys sit, never the values) and minutes (decisions and open actions)."),
     "reads_one_folder": ("Your record reads your files from more than one place, and this reads only one folder, so it wasn't done.",
@@ -5658,6 +5757,14 @@ VERBS = {
         "skill_add": lambda box, arg, **kw: skill_add(box, arg),
         "skills": lambda box, arg, **kw: skills_listed(box),
         "grants": lambda box, arg, **kw: grants_listed(box),
+        # the lookup server: started by the session door and the page, seen
+        # and stopped on the page; never a model's
+        "lookups_start": lambda box, arg, **kw: lookups_start(box),
+        "lookups": lambda box, arg, **kw: {
+            "state": "listed",
+            "lookups": lookups_running(),
+        },
+        "lookups_stop": lambda box, arg, **kw: lookups_stop(str(arg or "")),
         # the boxes they set up to work from, as they listed them
         "boxes": lambda box, arg, **kw: boxes_listed(box),
         # one question asked of several of their places beside each other

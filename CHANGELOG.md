@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Your lookups kept ready.** A session starting, or your page opening,
+  starts one process for your box that keeps your record checked (Willow's
+  bite-serve), so a lookup doesn't read the whole record again: 0.61 s a
+  lookup before, 0.44 s now, on a busy machine. It answers exactly as
+  before, the same row on your record, and only for that box. Home shows it
+  under "Kept ready on this machine" with Stop; it stops by itself after 30
+  minutes with nobody asking. No model can start, see or stop it.
 - **A lookup checks your record once, not twice.** The runtime now runs on
   a Willow whose kernel, after reading the record, adds its row by checking
   only what's new (Willow #415), with pile-serve's faster search beside it

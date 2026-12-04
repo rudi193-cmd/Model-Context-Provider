@@ -225,6 +225,8 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         )
     if code == "no_report":
         return runtime.call(box, "report", "horoscope", door="mcp")
+    if code == "no_lookups":  # stopping a lookup server that isn't running
+        return runtime.call(box, "lookups_stop", "0" * 16, door="pipe")
     if code == "reads_one_folder":
         # an add-on that reads one folder, refused by the kernel on a record
         # of several places; since Willow #383 none pinned here does, so the

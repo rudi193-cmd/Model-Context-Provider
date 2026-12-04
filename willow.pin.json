@@ -1,11 +1,12 @@
 {
   "_what": "The Willow this runtime was built on: its commit, and every file of what runs, by SHA-256. willow_pin.py refuses a checkout whose files differ; repin is the one way to move it.",
   "willow": "https://github.com/willow-memory/Willow",
-  "commit": "f0f23bf3fb81af5009e4951b8e709ad3dbdd8556",
+  "commit": "8d6c524d4b35b872a1709cbc0784cc9e22842bb9",
   "add_ons": [
     "approved-only",
     "backup",
     "batch-ask",
+    "bite-serve",
     "bookmarks",
     "box-health",
     "calendar",
@@ -25,6 +26,7 @@
     "hook-read-first",
     "hook-shell",
     "index-cache",
+    "indexed-bite",
     "joplin",
     "karakeep",
     "local-model",
@@ -62,7 +64,7 @@
     "kart"
   ],
   "files": {
-    "kernel.py": "fca6b10a5544fe20df135a53239c97faee86c1160b0a08a6b7792810367af649",
+    "kernel.py": "1622dc52689a31d2047f12ae1ef3efbd340c3c1a995f7a9becfc5ba75b646f26",
     "adapters/stdlib/approved-only/README.md": "cb8f040441debf3512a0452457d333daaef1aa3b80594fa9c8edc14fa74c9a3e",
     "adapters/stdlib/approved-only/approved_only.py": "3f4b4bc5ec73589893e50df7efd20dca8888fdda178b85641ff0d9b2174928b0",
     "adapters/stdlib/backup/README.md": "141bf0d79a971b80a780e4a199cdd0f132415e2a3640b4cfa64546bc6e28024d",
@@ -100,8 +102,8 @@
     "adapters/stdlib/hook-read-first/hook_read_first.py": "5df129c28ecca8e1b946886d951e0183826cba5453ff1f26a02786f3515c5011",
     "adapters/stdlib/hook-shell/README.md": "3bf5b0ce9e858a2ea88eee608c57987576cabe70970793e356ca5c8df8d9dd51",
     "adapters/stdlib/hook-shell/hook_shell.py": "04e19d55b7256773d6c41856ee9bb7f169cf43c15234d2ce6d0180ac37dee49c",
-    "adapters/stdlib/index-cache/README.md": "6673d802ceccc814d2f73a866057587d829d50bde9d08c0ce0055b8bce8ce599",
-    "adapters/stdlib/index-cache/index_cache.py": "8e63b22780a66f95ee94956f7fc05a80b02ae0f4e6ac6af6aa092badacb542c4",
+    "adapters/stdlib/index-cache/README.md": "ec7f6da47ab91bf6c22a16049ad64172743ef6c6f197321ce6a7a076d823c17f",
+    "adapters/stdlib/index-cache/index_cache.py": "8e26f9c58d12cbe782e0b780c29a6deafad2c4982872f9e34743e4e55b97ce8d",
     "adapters/stdlib/joplin/README.md": "ac0d514dc6784a5e4c6433b003b80cbadc1e2abdde637955c2a3f11632e7b7c3",
     "adapters/stdlib/joplin/joplin.py": "60dc3bca7ef95e3eaafa19663ae6be21aa6178c5c0dc74a6d4c720683e062639",
     "adapters/stdlib/local-model/README.md": "29dfe2d896652da660e984f1041902219eaafd0ba42677f980e0730e400db166",
@@ -180,6 +182,10 @@
     "adapters/stdlib/seals-waiting/README.md": "a690eb035e69605d96c34f6018b19d42dc2cee3e3fcc84688fd67282f30bb39e",
     "adapters/stdlib/seals-waiting/seals_waiting.py": "ea74bf82b476eb9e97e99a0e832290cdc3cc6e604a35ce91446971bfe876f0df",
     "adapters/stdlib/pile-serve/README.md": "a6224b50ed5bbc2df278f1a6ebe59b8b23091e61481ce0ab9ee3528f626e1429",
-    "adapters/stdlib/pile-serve/pile_serve.py": "ec122cfd266d50bd5a4950a33c4120b8bb341851fc5d02fe5f525155b6a637ad"
+    "adapters/stdlib/pile-serve/pile_serve.py": "ec122cfd266d50bd5a4950a33c4120b8bb341851fc5d02fe5f525155b6a637ad",
+    "adapters/stdlib/bite-serve/README.md": "4bc142c014de131187d005aa5318bb20e113ba5051b62ac16bbfc1b214fb992d",
+    "adapters/stdlib/bite-serve/bite_serve.py": "0069707b903eadbdf29c47cb8aa1d8471e16e34b69b83aeb425281990a24397b",
+    "adapters/stdlib/indexed-bite/README.md": "fdcc5f393938c1fa84faec99b30667885bbe3e011a420777806e06d741aaf840",
+    "adapters/stdlib/indexed-bite/indexed_bite.py": "d4efa9d0c4621de0b806cabbf656add3aee47c4bde571bb82e3bc57d6b11dfd9"
   }
 }

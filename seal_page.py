@@ -1457,6 +1457,15 @@ def decide(box: Path, act: str, subject: str) -> dict:
         if got.get("state") != "listed":
             return got
         return {"state": "hid" if act == "hide_add" else "shown", "path": subject}
+    if (
+        act == "lookups_stop"
+    ):  # the runtime's: it holds nothing that can't be read again
+        got = runtime.call(box, "lookups_stop", subject, door="page")
+        return (
+            {**got, "state": "lookups_stopped"}
+            if got.get("state") == "stopped"
+            else got
+        )
     if act == "task_drop":  # the runtime's: it only narrows what a model is given
         if subject not in runtime.tasks_known(box):
             return {"state": "refused", "why": "that isn't a task here"}
@@ -1635,6 +1644,9 @@ def note_of(got: dict) -> tuple[str, str]:
                 "ask the question in other words, and seal that."), ""  # fmt: skip
     if state == "dropped":
         return "Dropped. No assistant is given it now.", ""
+    if state == "lookups_stopped":
+        return ("Stopped. Lookups read your whole record again each time, a "
+                "little slower, until a new session or this page starts it."), ""  # fmt: skip
     if state == "task_added":
         return ("Added. It waits for your Allow above; then an assistant working "
                 "in this project can take it up."), ""  # fmt: skip
@@ -2205,6 +2217,7 @@ def page(
     parts.append(coming_placeholder())
     parts.append(reading_card(box, token))
     parts.append(lately_card(box))
+    parts.append(lookups_card(box, token))
     if aside:
         rows = "".join(
             f'<div class="acts"><span>{esc(w.get("claim") or kind_of(w))}</span>'
@@ -2641,6 +2654,32 @@ def reading_card(box: Path, token: str) -> str:
     return (
         '<section class="card"><p class="kind">Who can read your files now</p>'
         f'<h2>{said}</h2><ul class="plain">{rows}</ul></section>'
+    )
+
+
+def lookups_card(box: Path, token: str) -> str:
+    """The lookup servers running for the person's boxes, each with Stop:
+    one process that keeps a box's record checked so a lookup answers
+    quickly. Nothing is shown while none runs."""
+    running = runtime.call(box, "lookups", door="page").get("lookups", [])
+    if not running:
+        return ""
+    rows = "".join(
+        "<li>"
+        + f"<b>{esc(Path(s.get('box', '')).parent.name or s.get('box', ''))}</b>"
+        + f", since {esc(when(s.get('since') or ''))}: your record checked once "
+        "and kept ready, so a lookup doesn't read it all again. "
+        + f"{int(s.get('bites') or 0)} lookup{'s' * (s.get('bites') != 1)} so far. "
+        f"It stops by itself after {runtime.LOOKUP_IDLE // 60} minutes with "
+        "nobody asking."
+        '<div class="acts">'
+        + button(token, "lookups_stop", s["id"], "Stop")
+        + "</div></li>"
+        for s in running
+    )
+    return (
+        '<section class="card"><p class="kind">Kept ready on this machine</p>'
+        f'<ul class="plain">{rows}</ul></section>'
     )
 
 
@@ -3264,6 +3303,7 @@ def main(argv: list[str]) -> int:
         code, said = launcher(box, "--write" in opts, Path.home(), platform.system())
         print(said, file=sys.stderr if code else sys.stdout)
         return code
+    runtime.call(box, "lookups_start", door="page")  # your lookups, kept warm
     try:
         server, link = serve(box, int(opts["--port"]))
     except OSError as why:
