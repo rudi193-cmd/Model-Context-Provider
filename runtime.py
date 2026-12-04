@@ -886,8 +886,6 @@ def lookups_alive() -> bool:
 #: so whatever asks Ollama asks the line, and nothing answers there while
 #: the line is closed. PROVIDER_LINE_AT names another (the tests do).
 LINE_AT = "127.0.0.1:11434"
-#: where the Linux installer keeps Ollama's models, read by the line's Ollama
-LINE_MODELS = "/usr/share/ollama/.ollama/models"
 
 
 def line_at() -> str:

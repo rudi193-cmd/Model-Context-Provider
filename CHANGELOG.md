@@ -10,7 +10,8 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   stopped 30 minutes after the last lookup, or at Stop on Home. While it is
   closed nothing on this machine can ask a local model, and the Provider
   says so plainly. It takes Ollama's own service being turned off; until
-  then the line stays shut and says why.
+  then the line stays shut and says why. Its models are your own, in your home
+  folder, so pulling one works while it is open.
 - **Your lookups kept ready.** A session starting, or your page opening,
   starts one process for your box that keeps your record checked (Willow's
   bite-serve), so a lookup doesn't read the whole record again: 0.61 s a

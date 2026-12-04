@@ -12,6 +12,9 @@ For that to hold, nothing else may run Ollama there: Ollama's own service
 is turned off by the person (sudo systemctl disable --now ollama). Until it
 is, this finds the address taken, says so, and leaves.
 
+It runs as the person, so its models are the person's own: Ollama's folder
+in their home (~/.ollama/models), where a pull, a create or a remove works.
+
 One runs at a time (a lock in the lookups folder). It never reads a box,
 a record or a key; it seals nothing and is no door.
 
@@ -78,9 +81,9 @@ def main() -> int:
     if not ollama:
         say(said, {"state": "closed", "why": "no ollama on this machine"})
         return 3
+    # its models are where Ollama keeps them for this account (~/.ollama),
+    # or where OLLAMA_MODELS says: the line's Ollama owns what it pulls
     env = {**os.environ, "OLLAMA_HOST": at}
-    if "OLLAMA_MODELS" not in env and os.path.isdir(runtime.LINE_MODELS):
-        env["OLLAMA_MODELS"] = runtime.LINE_MODELS
     serve = subprocess.Popen(  # noqa: S603
         [ollama, "serve"], env=env, stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
