@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A lookup checks your record once, not twice.** The runtime now runs on
+  a Willow whose kernel, after reading the record, adds its row by checking
+  only what's new (Willow #415), with pile-serve's faster search beside it
+  (#414). On a large record a lookup took 1.02 s and now takes 0.79 s, and
+  a prompt you let a session in on makes two. The same Willow reads a
+  record kept in several places for every report, the timeline and the
+  backup (#383), so none of them is refused there any more; if one ever
+  is, it is still said in plain words.
 - **The hook does the looking.** At every prompt, a session you let in is
   given what your files hold on it, withheld and framed as data, as the
   `context` tool gives it, so it has looked before it asks you anything,

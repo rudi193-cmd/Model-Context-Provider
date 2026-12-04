@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -225,15 +226,20 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
     if code == "no_report":
         return runtime.call(box, "report", "horoscope", door="mcp")
     if code == "reads_one_folder":
-        # a record made from two places, which Willow's backup can't yet read
-        a, b = tmp_path_factory.mktemp("a"), tmp_path_factory.mktemp("b")
-        (a / "notes.md").write_text("The first frost comes in late October.\n")
-        (b / "garden.md").write_text("Tomatoes want sun.\n")
-        two = tmp_path_factory.mktemp("two") / "box"
-        made = runtime.willow("kernel.py", "init", "--box", str(two), "--from", f"a={a}",
-                              "--from", f"b={b}", "--key", str(two.parent / "k.key"))  # fmt: skip
-        assert made.returncode == 0, made.stderr
-        return runtime.call(two, "backup", str(usb), door="pipe")
+        # an add-on that reads one folder, refused by the kernel on a record
+        # of several places; since Willow #383 none pinned here does, so the
+        # kernel's refusal is stood in for, as it words it
+        real = runtime.willow
+
+        def one_folder_backup(*args):
+            if args[:1] != (runtime.BACKUP,):
+                return real(*args)
+            return subprocess.CompletedProcess(
+                args, 2, "", "this box reads its files where they are kept, from "
+                "several places; this reads one folder (CONST-VI-9)\n")  # fmt: skip
+
+        monkeypatch.setattr(runtime, "willow", one_folder_backup)
+        return runtime.call(box, "backup", str(usb), door="pipe")
     if code == "report_failed":
         monkeypatch.setitem(runtime.REPORTS, "todo", "no/such/todo.py")
         return runtime.call(box, "report", "todo", door="mcp")
