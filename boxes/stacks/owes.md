@@ -1,6 +1,9 @@
 # owes: what the code still owes
 
-Run over one repository's box by `lay.py` (it fills in `{repo}`). Each line
+Run over one repository's box by `lay.py` (it fills in `{repo}`). A step
+handed `{repo}` reads every file of the repository, not the kinds the box
+keeps nor its mirrors of comments and history, which it would count
+twice. Each line
 these print is a lead to read, not a finding: they match patterns, and a
 test fixture, a doc quoting a bad example, or a security audit's own table
 match too.
