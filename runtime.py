@@ -768,6 +768,69 @@ def index(box: Path) -> Path:
 
 
 def bite(
+    box: Path, question: str, at: Path | None = None, person: bool = False
+) -> subprocess.CompletedProcess:
+    """The kernel's bite (bitten()), less every passage a narrator's grant
+    keeps from models (kept_from_models()), unless PERSON: the person asking
+    their own files, on their own page, which no model reads."""
+    run = bitten(box, question, at)
+    return run if person or run.returncode == 2 else keep_from_models(box, run)
+
+
+#: osier keeps beside a box which narrators' files a grant keeps from a
+#: machine: {"files": {path: "cloud" | "assistants"}}. Whatever asks the
+#: Provider is an assistant, and may be a cloud model's, so every file
+#: listed is kept from it; read, never written, here.
+HELD_FROM = "held-from.json"
+#: where osier mirrors a narrator's words in a box
+NARRATORS = re.compile(r"brought-in/[^/]+-narrators/")
+
+
+def kept_from_models(box: Path) -> set[str] | None:
+    """The files of BOX a grant keeps from models, as osier keeps them
+    beside it; None when the list is there and can't be read, so every
+    narrator's file counts as kept. Nothing is made beside the box."""
+    f = box.parent / (box.name + ".runtime") / HELD_FROM
+    if not f.exists():
+        return set()
+    try:
+        files = json.loads(f.read_text(encoding="utf-8"))["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(files, dict) or not all(
+        v in ("cloud", "assistants") for v in files.values()
+    ):
+        return None
+    return set(files)
+
+
+def keep_from_models(box: Path, run: subprocess.CompletedProcess):
+    """A bite's run, its passages from a file a grant keeps from models
+    taken out and counted (`kept_from_models`: n), the rest as served."""
+    kept = kept_from_models(box)
+    if kept == set():
+        return run
+    try:
+        got = json.loads(run.stdout)
+    except ValueError:
+        return run
+    served = got.get("served")
+    if not isinstance(served, list):
+        return run
+
+    def held(s) -> bool:
+        path = str(s.get("where", "") if isinstance(s, dict) else "").rsplit(":", 1)[0]
+        return NARRATORS.match(path) is not None if kept is None else path in kept
+
+    left = [s for s in served if not held(s)]
+    if len(left) == len(served):
+        return run
+    got = {**got, "served": left, "kept_from_models": len(served) - len(left)}
+    return subprocess.CompletedProcess(run.args, run.returncode,
+                                       json.dumps(got, ensure_ascii=False), run.stderr)  # fmt: skip
+
+
+def bitten(
     box: Path, question: str, at: Path | None = None
 ) -> subprocess.CompletedProcess:
     """The kernel's bite, from the index while it is current (claude-code's
@@ -1005,7 +1068,7 @@ def ask_own(box: Path, question: str) -> dict:
     if not str(question or "").strip():
         return {"state": "refused", "code": "no_question",
                 "why": "a question needs words"}  # fmt: skip
-    run = bite(box, question)
+    run = bite(box, question, person=True)  # their own page: no model reads it
     if run.returncode == 2:
         return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
     got = json.loads(run.stdout)

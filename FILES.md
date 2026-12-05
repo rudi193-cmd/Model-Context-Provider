@@ -101,6 +101,7 @@ model-context-provider/
 │   ├── test_kart_shell.py                  kart-shell: an allowed command handed back through the shell door, and the door
 │   ├── test_hooks_on.py                    the person's switch for the hooks: each on until turned off, the guard always
 │   ├── test_hosts.py                       the hosts table, pointed at the MCP door
+│   ├── test_kept_from_models.py            a narrator's words a grant keeps from models, never served to one; their own page shows them
 │   ├── test_keep_up.py                     the pipe held while the door stops and starts again, each request owed answered
 │   ├── test_index.py                       a question answered from an index of the folder, kept current
 │   ├── test_ladder.py                      three yeses in a project offer one from now on; Stop ends it
