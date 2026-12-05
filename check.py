@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -53,8 +54,23 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+
+def project_name() -> str:
+    """This repository's name, as its pyproject.toml gives it: the same
+    check.py is kept in each repository that runs on a pinned Willow, and
+    names its own files and hook by it."""
+    try:
+        text = (HERE / "pyproject.toml").read_text(encoding="utf-8")
+    except OSError:
+        return HERE.name
+    m = re.search(r'^name\s*=\s*"([^"]+)"', text, re.M)
+    return m.group(1) if m else HERE.name
+
+
+NAME = project_name()
 BRANCH = "refs/heads/main"
-MARK = "# model-context-provider: main is held here (check.py hook)"
+MARK = f"# {NAME}: main is held here (check.py hook)"
 TESTS = "tests, under "
 #: said on the command line: how many parts at once (0: one a core), and
 #: whether to run every test though nothing they read has changed
@@ -143,11 +159,7 @@ def parts_of(py: str, root: Path, jobs: int, env: dict) -> list[list[str]] | Non
     shards = willow_root() / SHARDS
     if jobs < 2 or not shards.is_file():
         return None
-    past = (
-        sorted((kept() / "model-context-provider-times").glob("*.xml"))
-        if kept()
-        else []
-    )
+    past = sorted((kept() / f"{NAME}-times").glob("*.xml")) if kept() else []
     out = []
     for k in range(1, jobs + 1):
         got = subprocess.run(
@@ -176,7 +188,7 @@ def run_tests(root: Path, pythons: list[str], say, jobs: int, everything: bool) 
     read has changed since they passed, only the ones that read the docs."""
     env, book = clean_env(willow_root()), kept()
     key = inputs_key(root, pythons)
-    seen = book / "model-context-provider-inputs" if book else None
+    seen = book / f"{NAME}-inputs" if book else None
     quiet = ["-m", "pytest", "-q", "-p", "no:cacheprovider",
              "-o", f"faulthandler_timeout={STACK_SECONDS}"]  # fmt: skip
     if not everything and seen and seen.is_file() and key in seen.read_text().split():
@@ -191,7 +203,7 @@ def run_tests(root: Path, pythons: list[str], say, jobs: int, everything: bool) 
             say(f"       {line}")
         return False
     began, passed = time.monotonic(), True
-    with tempfile.TemporaryDirectory(prefix="model-context-provider-parts-") as d:
+    with tempfile.TemporaryDirectory(prefix=f"{NAME}-parts-") as d:
         work = []  # (python, its number, part number, the files or [] for all)
         for i, py in enumerate(pythons):
             parts = parts_of(py, root, jobs, env)
@@ -237,7 +249,7 @@ def run_tests(root: Path, pythons: list[str], say, jobs: int, everything: bool) 
         if passed and book:
             with seen.open("a") as f:
                 f.write(key + "\n")
-            keep_times(Path(d), book / "model-context-provider-times")
+            keep_times(Path(d), book / f"{NAME}-times")
     if len(work) > len(pythons):
         say(f"       the tests took {time.monotonic() - began:.0f} s, {jobs} at once")
     return passed
@@ -300,7 +312,7 @@ def run(root: Path, pythons: list[str], say=print, jobs: int = 0,
 def remembered() -> Path:
     """The trees that passed, kept in this checkout's git folder."""
     d = git("rev-parse", "--git-common-dir").stdout.strip() or ".git"
-    return (HERE / d).resolve() / "model-context-provider-checked"
+    return (HERE / d).resolve() / f"{NAME}-checked"
 
 
 def key_of(tree: str, pythons: list[str]) -> str:
@@ -332,7 +344,7 @@ def check_commit(rev: str, pythons: list[str], say=print) -> int:
 
 
 def run_one(repo: Path, tree: str, pythons: list[str], say, only_pin=False) -> bool:
-    with tempfile.TemporaryDirectory(prefix="model-context-provider-check-") as d:
+    with tempfile.TemporaryDirectory(prefix=f"{NAME}-check-") as d:
         tar = Path(d) / "tree.tar"
         got = subprocess.run(
             ["git", "-C", str(repo), "archive", "--format=tar", "-o", str(tar), tree],

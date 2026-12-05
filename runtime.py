@@ -71,15 +71,38 @@ LAUNCH = (
 )
 
 
+#: the file keep_up.py watches: touched each time the work moves on, so a
+#: door that has stopped moving can be told from one that is still working
+BEAT = os.environ.get("KEEP_UP_BEAT", "")
+_BEAT_AT = [0.0]
+
+
+def beat() -> None:
+    """The work moved on (a request began or ended, a command ran, a model
+    answered): said to keep_up.py, at most once a second. Only ever from the
+    work itself, never a timer, so a door that hangs stops beating."""
+    if not BEAT or time.monotonic() - _BEAT_AT[0] < 1:
+        return
+    _BEAT_AT[0] = time.monotonic()
+    try:
+        os.utime(BEAT)
+    except OSError:
+        pass
+
+
 def willow(*args: str) -> subprocess.CompletedProcess:
     """Run one of Willow's commands, its output caught."""
     # it may propose, seal or decline; asking what waits never does
     if args[1:2] not in (("bite",), ("out",)) and args[:1] != (SEALS_WAITING,):
         OWED.clear()
-    return subprocess.run(
-        [sys.executable, "-c", LAUNCH, *args],
-        cwd=WILLOW, capture_output=True, text=True, check=False,
-    )  # fmt: skip
+    beat()
+    try:
+        return subprocess.run(
+            [sys.executable, "-c", LAUNCH, *args],
+            cwd=WILLOW, capture_output=True, text=True, check=False,
+        )  # fmt: skip
+    finally:
+        beat()
 
 
 def state(box: Path) -> Path:
@@ -1581,7 +1604,9 @@ def local_ask(url: str, model: str, timeout: float = 300):
             headers={"Content-Type": "application/json"},
         )  # fmt: skip
         with opener.open(req, timeout=timeout) as r:
-            return json.loads(r.read())["choices"][0]["message"]["content"]
+            got = json.loads(r.read())["choices"][0]["message"]["content"]
+        beat()
+        return got
 
     ask.to = f"{model} at {url} (this machine)"
     return ask
@@ -2015,10 +2040,12 @@ def names(box: Path) -> list[str]:
 
 def scrub(texts: list[str]) -> list[str]:
     """Willow's privacy scrub over texts joined by SPLIT, split again."""
+    beat()
     run = subprocess.run(
         [sys.executable, PRIVACY, "scrub"], cwd=WILLOW, input=SPLIT.join(texts),
         capture_output=True, text=True, check=False,
     )  # fmt: skip
+    beat()
     if run.returncode != 0:
         raise RuntimeError("privacy scrub failed: " + run.stderr.strip()[:200])
     return run.stdout.removesuffix("\n").split(SPLIT)
@@ -2880,10 +2907,14 @@ HOOK_FEEDBACK = "adapters/stdlib/hook-feedback/hook_feedback.py"
 def hooked(sent: dict, *args: str) -> subprocess.CompletedProcess:
     """One of Willow's hooks, handed what the assistant's host sent."""
     OWED.clear()  # a hook may propose (a correction of the person's)
-    return subprocess.run(
-        [sys.executable, *args], cwd=WILLOW, input=json.dumps(sent),
-        capture_output=True, text=True, check=False,
-    )  # fmt: skip
+    beat()
+    try:
+        return subprocess.run(
+            [sys.executable, *args], cwd=WILLOW, input=json.dumps(sent),
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+    finally:
+        beat()
 
 
 #: the hooks around what an assistant does, by name, and what each is for.
@@ -5477,12 +5508,104 @@ def share_propose(box: Path, arg) -> dict:
     return {"state": "waiting", "seal": subject, "whom": whom}
 
 
+# ── who a key is, by an organisation's registry ─────────────────────────────
+#: osier (the Provider's sibling for organisations) checks the registrar's
+#: signed registry and keeps what it found beside the box, since checking it
+#: takes Willow's share as a library, and here Willow is a command line. The
+#: file is public keys and names; read, never written, here.
+REGISTRY_NAMES = "registry-names.json"
+REGISTRY_ROW = ("name", "row", "ended", "how", "why")
+
+
+def registry(box: Path) -> dict | None:
+    """What osier's last check of the organisation's registry found, or None
+    where there is none (no osier install, or a file that isn't the one
+    osier writes): {"holds", "org", "rows", "keys": {key: {name, row,
+    ended, how, why}}, "why" when it doesn't hold, "behind" when the
+    registry has more rows now than were checked}."""
+    try:
+        doc = json.loads((state(box) / REGISTRY_NAMES).read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict) or not isinstance(doc.get("holds"), bool) \
+            or not isinstance(doc.get("rows"), int) or not isinstance(doc.get("keys"), dict):  # fmt: skip
+        return None
+    keys = {}
+    for k, v in doc["keys"].items() if doc["holds"] else ():
+        if (SHARE_KEY.fullmatch(str(k)) and isinstance(v, dict)
+                and isinstance(v.get("name"), str) and v["name"].strip()
+                and isinstance(v.get("row"), int)
+                and (v.get("ended") is None or isinstance(v["ended"], int))):  # fmt: skip
+            keys[k] = {f: v.get(f) for f in REGISTRY_ROW}
+            keys[k]["name"] = " ".join(v["name"].split())[:64]
+    out = {"holds": doc["holds"], "org": " ".join(str(doc.get("org", "")).split())[:64],
+           "rows": doc["rows"], "keys": keys}  # fmt: skip
+    if not doc["holds"]:
+        out["why"] = str(doc.get("why", ""))[:300]
+    # the registry osier checked, as the install names it: grown since?
+    try:
+        inst = json.loads((state(box) / "install.json").read_text())
+        now = sum(
+            1 for ln in Path(inst["registry"]).read_text().splitlines() if ln.strip()
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        now = None
+    if isinstance(now, int) and now != doc["rows"]:
+        out["behind"] = now
+    return out
+
+
+def registry_said(reg: dict) -> dict:
+    """How the registry stands, as a session is told it, beside what it names."""
+    whose = f"{reg['org']}'s registry" if reg["org"] else "the organisation's registry"
+    if not reg["holds"]:
+        said = f"{whose} doesn't hold ({reg['why']}), so it names no one here"
+    else:
+        said = f"{whose} as osier last checked it, at {reg['rows']} rows"
+    if "behind" in reg:
+        said += (f"; it has {reg['behind']} rows now, so it may say otherwise: "
+                 "osier's refresh, provider or receive checks it again")  # fmt: skip
+    return {"holds": reg["holds"], "said": said}
+
+
+def registered(reg: dict, layer: dict) -> str:
+    """Who signed this layer, as the registry osier checked says: by its key,
+    or a key its rotations (checked by share, since the package held) lead
+    from; a key replaced or revoked said so. osier's registry.py `who`, read
+    from what it kept."""
+    whose = f"{reg['org']}'s registry" if reg["org"] else "the registry"
+    key = str(layer.get("from", ""))
+    turns = layer.get("rotations") if isinstance(layer.get("rotations"), list) else []
+    line = [str(t.get("old", "")) for t in turns if isinstance(t, dict)] + [key]
+    found = [(k, reg["keys"][k]) for k in line if k in reg["keys"]]
+    if not found:
+        return f"no one {whose} names"
+    names = sorted({e["name"] for _, e in found})
+    if len(names) > 1:
+        return f"not one person: its keys are registered to {' and '.join(names)} in {whose}"
+    k, e = found[-1]
+    said = f"{e['name']}, by {whose} (row {e['row']}"
+    said += ")" if k == key else ", by a signed rotation from that key)"
+    if e["ended"] is not None:
+        said += f"; but {e['how'] or 'ended'} at row {e['ended']}: {e['why']}"
+    return said
+
+
 def share_named(box: Path, text: str) -> str:
     """Willow's own words about a package, with each key the person named
     said by that name: `Walt (a1b2c3d4e5f6…)` for `a1b2c3d4e5f6…`. The start
-    of the key stays beside the name, since the key is what was checked.
+    of the key stays beside the name, since the key is what was checked. A
+    key they didn't name, the organisation's registry may: `Walt, by Acme's
+    registry (a1b2c3d4e5f6…)`, or that it was revoked.
     For the person's own door: a name they gave is theirs to read."""
     names = {k[:12]: n for n, k in share_people(box).items()}
+    reg = registry(box)
+    for k, e in (reg or {"keys": {}})["keys"].items():
+        if k[:12] not in names:
+            whose = f"{reg['org']}'s registry" if reg["org"] else "the registry"
+            names[k[:12]] = f"{e['name']}, by {whose}" + (
+                f", {e['how'] or 'ended'} at row {e['ended']}" if e["ended"] is not None else ""
+            )  # fmt: skip
     return re.sub(
         r"\b([0-9a-f]{12})…",
         lambda m: f"{names[m.group(1)]} ({m.group(0)})" if m.group(1) in names else m.group(0),
@@ -5561,6 +5684,7 @@ def share_received(box: Path, let: bool) -> dict:
         return {"state": "refused", "code": "no_grant",
                 "why": "received packages are given only to a session let in"}  # fmt: skip
     names = {k: n for n, k in share_people(box).items()}
+    reg = registry(box)
     out, texts = [], []
     for pid, pkg in share_held(box):
         layer, layers, answers = pkg, [], []
@@ -5569,6 +5693,8 @@ def share_received(box: Path, let: bool) -> dict:
             layers.append({"from": names.get(key) or key[:12], "ts": layer.get("ts", ""),
                            **({"replaces": str(layer["replaces"])[:20]}
                               if layer.get("replaces") else {})})  # fmt: skip
+            if reg and reg["holds"]:
+                texts.append(registered(reg, layer))
             texts.append(str(layer.get("note", "")))
             answers += [a for a in layer.get("answers", []) if isinstance(a, dict)]
             layer = layer.get("wraps")
@@ -5577,16 +5703,24 @@ def share_received(box: Path, let: bool) -> dict:
                     "sentences": len(answers)})  # fmt: skip
     if not out:
         return {"state": "empty"}
+    stands = registry_said(reg) if reg else None
+    if stands:
+        texts.append(stands["said"])
     try:
         said = iter(withhold(box, texts))
     except RuntimeError as why:  # can't withhold: nothing leaves
         return {"state": "refused", "code": "scrub_failed", "why": str(why)}
     for row in out:
         for layer in row["layers"]:
+            if reg and reg["holds"]:
+                layer["registered"] = next(said)
             layer["note"] = next(said)
         row["sentences"] = [next(said) for _ in range(row["sentences"])]
     if len(json.dumps(out)) > SHARE_GIVEN:
         return share_no("what was received is more than is given at once")
+    if stands:
+        return {"state": "populated", "packages": out,
+                "registry": {**stands, "said": next(said)}}  # fmt: skip
     return {"state": "populated", "packages": out}
 
 
@@ -7454,6 +7588,7 @@ def call(
     runtime decides when, and what."""
     global OWED_FOR
     OWED_FOR += 1
+    beat()
     share_writes(box)
     try:
         got = decided(box, verb, arg, door, ask, where, session)
@@ -7467,6 +7602,7 @@ def call(
             got = point_person(box, got, door, point)
         return got
     finally:
+        beat()
         OWED_FOR -= 1
         if not OWED_FOR:
             OWED.clear()

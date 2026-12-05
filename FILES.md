@@ -121,6 +121,7 @@ model-context-provider/
 │   ├── test_promises.py                    what a model can never do, each with the test that holds it
 │   ├── test_prompt_given.py                the prompt hook gives a session you let in what your files hold, framed
 │   ├── test_read.py                        a read says whether the files hold a question, and no more
+│   ├── test_registry_names.py              who sent a package, by the organisation's registry osier checked
 │   ├── test_report.py                      a report of the person's files at a model's door
 │   ├── test_rows.py                        a row is written only when something happened
 │   ├── test_scopes.py                      every question asked to be shared, and a stop

@@ -4,6 +4,22 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A Provider that hangs is started again.** `keep_up.py` watches a
+  Provider that owes an answer: the runtime marks each step of real work,
+  and the Provider and its programs use CPU. When neither moves for 10
+  minutes, it is stopped with everything it started, what it owed is
+  answered in plain words, and the next request starts a new one. A
+  Provider waiting on your assistant or on you isn't watched until that
+  is answered.
+- **Who sent you a package, by your organisation's registry.** Where
+  osier set the Provider up, a package from a key you never named says
+  whose it is by your organisation's signed registry ("Ines, by Acme's
+  registry (row 1)"), through the sender's key rotations, and says a
+  revoked key is revoked, and why. osier checks the registry and keeps
+  what it found beside your record; the Provider reads it, and says when
+  the registry has grown since it was checked.
+- **`check.py` names itself by `pyproject.toml`,** so the same file is
+  osier's check too, copied unchanged, as `willow_pin.py` is.
 - **A passage says which of your words it doesn't hold.** On your own
   question, a passage the kernel served without every word you asked
   says so beside where it is from: "doesn’t hold “party”". The kernel

@@ -8,10 +8,12 @@ OPEN.md names.
 
 ## Open
 
-- **More of #383**, met by the boxes' stacks: the forge's `suggest` crashes
-  with a traceback on a box laid with `--from`, as do `instruction-files`,
-  `risky-code`, `secrets-audit`, `ref-check`, `box-health` and `digest`
-  (they take `--from FOLDER` instead); `browse` checks an index against
+- **The Forge on a box laid with `--from`.** #383 is fixed and closed
+  (2026-12-05: of 209 add-ons run on a box, 208 read a box of two places
+  and `instruction-files` asks for one folder). The Forge's `suggest` no
+  longer crashes there, but refuses: "a step's command line names one
+  folder; ask the Forge with a box laid on a pile". The boxes' stacks still
+  hand those steps `--from {repo}`; `browse` checks an index against
   one folder only, as the hook did; `unpinned` says a repository with a
   `pyproject.toml` has neither `package.json` nor `requirements.txt`; and
   the forge misses `git-history` for "commit history" (a line for

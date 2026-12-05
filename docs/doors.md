@@ -70,7 +70,19 @@ that pipe and starts `doors/mcp.py` behind it:
 - **A door that stops three times in a minute** isn't started again until
   the minute is out, and each request meanwhile is told so; why it stopped
   is in the assistant's log for the server, where the door's own words go.
-- **A door that hangs** is not seen: that is still `/mcp`.
+- **A door that hangs** is stopped, with every program it started, and
+  what it owed is answered so ("it did nothing on this for 10 minutes").
+  While the door owes an answer, two things say its work is moving: the
+  runtime touches a file at each step of real work (a request begun or
+  ended, a Willow command run, a model's reply; never on a timer, so a
+  door that hangs stops touching it), and the door and its programs use
+  CPU time. When neither moves for 10 minutes (`--quiet SECONDS` to
+  change it), the door is hung. That is above the longest wait the
+  runtime gives anything of its own: a local model's reply, 300 s. A door
+  waiting on your assistant (its model drafting with sampling, or you
+  answering a question it put) is waiting, not hung, and isn't watched
+  until that is answered. On Windows itself, with no process groups to
+  stop, a hang is still `/mcp`.
 
 It imports no door and decides nothing; lines pass through it as they are.
 A client set up before it has `doors/mcp.py` in its settings, and setup's

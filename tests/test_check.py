@@ -246,7 +246,7 @@ def test_parts_run_at_once_and_their_times_are_kept_for_the_next_cut(
     )  # fmt: skip
     ok, said = ran(small)
     assert ok and "(2 parts)" in said and "2 at once" in said
-    (kept,) = (check.kept() / "model-context-provider-times").glob("*.xml")
+    (kept,) = (check.kept() / f"{check.NAME}-times").glob("*.xml")
     assert kept.read_text().count("<testcase") == 2
     # a part that fails fails the check, and says its own last lines
     (small / "tests" / "test_code.py").write_text(
