@@ -227,7 +227,7 @@ def paste(box: Path) -> str:
     from Willow's hosts table, each in its own settings shape. --write does
     the merge instead."""
     env = f"WILLOW={runtime.WILLOW_SOURCE}"
-    door = [sys.executable, str(HERE / "doors" / "mcp.py"), "--box", str(box)]
+    door = [sys.executable, str(HERE / "keep_up.py"), "--box", str(box)]
     settings = claude_hooks(box)
     others = hosts.paste_all(box)
     return "\n".join([

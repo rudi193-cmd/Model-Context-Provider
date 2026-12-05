@@ -24,6 +24,7 @@ model-context-provider/
 ├── set_up.py                               checks Willow, the record and the words, and prints what to paste into a client
 ├── demo.py                                 a demo person from Willow's demos, with the boxes they set up, to try it on
 ├── hosts.py                                the assistants that take an MCP server, and where each keeps its settings
+├── keep_up.py                              holds an assistant's pipe and starts the MCP door behind it again when it stops or its pin moves
 ├── check.py                                the check a change is held to: the pin, lint, format and the tests
 ├── bench.py                                how long a question takes, timed and compared as pyperformance does
 ├── willow_pin.py                           holds Willow to its pin, and is the only way to move it
@@ -100,6 +101,7 @@ model-context-provider/
 │   ├── test_kart_shell.py                  kart-shell: an allowed command handed back through the shell door, and the door
 │   ├── test_hooks_on.py                    the person's switch for the hooks: each on until turned off, the guard always
 │   ├── test_hosts.py                       the hosts table, pointed at the MCP door
+│   ├── test_keep_up.py                     the pipe held while the door stops and starts again, each request owed answered
 │   ├── test_index.py                       a question answered from an index of the folder, kept current
 │   ├── test_ladder.py                      three yeses in a project offer one from now on; Stop ends it
 │   ├── test_launch.py                      a Willow command run as python would, its compiled code kept

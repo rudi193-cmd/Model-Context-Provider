@@ -1,4 +1,5 @@
-"""hosts.py: Willow's hosts table, pointed at doors/mcp.py, with optional write."""
+"""hosts.py: Willow's hosts table, pointed at the MCP door kept up by
+keep_up.py, with optional write."""
 
 import json
 import subprocess
@@ -35,7 +36,7 @@ def test_show_cursor_is_mcp_json_with_willow_env(box):
     entry = doc["mcpServers"]["model-context-provider"]
     assert entry["command"] == sys.executable
     assert entry["args"] == [
-        str(ROOT / "doors" / "mcp.py"),
+        str(ROOT / "keep_up.py"),
         "--box",
         str(box.resolve()),
     ]

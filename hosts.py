@@ -1,6 +1,7 @@
 """The assistants that take an MCP server: where their settings live, the
 shape each wants, and (with write) putting the door there. Same table Willow
-keeps in adapters/stdlib/hosts, pointed at this project's doors/mcp.py.
+keeps in adapters/stdlib/hosts, pointed at this project's MCP door
+(doors/mcp.py, started and kept up by keep_up.py).
 `show` and `list` change nothing; `write` merges into the home file and
 refuses when an entry by our name already differs.
 
@@ -18,7 +19,8 @@ from pathlib import Path
 import runtime
 
 HERE = Path(__file__).resolve().parent
-SERVER = HERE / "doors" / "mcp.py"
+#: what an assistant starts: the MCP door, kept up behind its pipe
+SERVER = HERE / "keep_up.py"
 NAME = "model-context-provider"
 
 

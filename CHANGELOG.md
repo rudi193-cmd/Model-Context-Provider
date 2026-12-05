@@ -4,6 +4,15 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The Provider comes back by itself.** Your assistant now starts
+  `keep_up.py`, which keeps the line to it open and starts the Provider
+  again behind it when it stops: the request it was answering is told so,
+  and the next one has a fresh Provider, already opened as your session
+  was. After a repin or a pull, the next request gets one on the new
+  code, so a session no longer refuses everything on a pin it no longer
+  has. If it stops three times in a minute it rests and says so. No more
+  `/mcp` for those. The door itself no longer stops on a request whose
+  `params` aren't an object: it says so and goes on.
 - **Your files, and a desk to bring them onto.** "Your files" on the page
   browses your home folder. Bring in a file, a folder or a box and it sits
   on your desk on Home, by where it lives, nothing copied. A file opens in

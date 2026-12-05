@@ -18,7 +18,7 @@ what is owed, and what was found along the way and not asked for.
 Something found while working goes on the second list unless the owner
 says otherwise. When a thing is done it leaves this page: a line goes in
 the [CHANGELOG](../CHANGELOG.md), and what was learned goes on the page
-that holds its detail. Last held to the code on 2026-12-04.
+that holds its detail. Last held to the code on 2026-12-05.
 
 ## Where things stand
 
@@ -48,21 +48,16 @@ with bite-serve (#418).
 3. **`box/stack_walk.py` in Die-Namic.** Ruled 2026-11-26, not built: the
    forge played at the table through the Provider's door. It waits on
    Die-Namic's repin. ([open-beside.md](open-beside.md))
-4. **The Provider comes back by itself.** Asked 2026-12-04: "a small daemon
-   that restarts the mcp so I don't have to keep doing so." Today a refusal
-   or a crash leaves the session without it until the owner types `/mcp`.
-   The catch: the assistant's own client starts the server as its child over
-   stdio, so a daemon outside can't hand a new one to a session already
-   running. Likely shapes: a thin stdio shim that stays up and restarts the
-   real server behind it on a crash, keeping the session's pipe; or the
-   server served over HTTP by a user service that systemd restarts, which
-   the client reconnects to. Measure first how it drops (crash, hang, or a
-   refusal like `willow_unpinned` that leaves it up).
 
 ## For the owner, at the keys
 
 Built, and not yet seen where it counts. Each needs the owner's hands.
 
+- **The Provider kept up, in their Claude Code:** the old entry removed
+  and setup's new line added once (`claude mcp remove
+  model-context-provider --scope user`, then the line `set_up.py` prints),
+  and a stop or a repin seen to come back without `/mcp`.
+  ([doors.md](doors.md#the-mcp-door-kept-up))
 - **The old key of the real record:** it proves nothing now; put away or
   deleted, by them.
 - **In a real client:** the `ask-here` desktop dialog; a folder skill;
@@ -138,8 +133,9 @@ path); an `ask-here` file to turn the dialog on; a `deny.txt` for
   another record.
 
 **The assistant's shell** ([open-key.md](open-key.md), section 3)
-- A door already running keeps the pin it started with: its refusal should
-  say the door is older than the pin and to reconnect it.
+- A door that hangs isn't seen by `keep_up.py`: a time on each answer,
+  past which it is started again, once how long a real answer can take
+  is known (a report in parts, a local model's draft).
 - No sandbox inside the sandbox, so no Kart job from an assistant's shell
   under either level; a profile of the Provider's own, installed once as
   root, is one way out.
