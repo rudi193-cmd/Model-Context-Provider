@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A narrator's words kept from models stay kept** (2026-12-05). A grant
+  in Willow's consent-register may keep a narrator's words from the cloud
+  or from every model (`--not-to`); osier keeps which of a box's files
+  beside it, in `held-from.json`. Whatever asks the Provider is an
+  assistant, perhaps a cloud model's, so every file listed there is taken
+  out of what a bite serves it, and counted (`kept_from_models`), so a
+  model's propose can't cite it either. A list that can't be read keeps
+  every narrator's file. The person's own page still shows their files.
 - **A Provider that hangs is started again.** `keep_up.py` watches a
   Provider that owes an answer: the runtime marks each step of real work,
   and the Provider and its programs use CPU. When neither moves for 10
