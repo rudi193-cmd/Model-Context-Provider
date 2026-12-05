@@ -41,6 +41,18 @@ what a package proves and what it can't.
   layer, their notes, the sentences. It is checked again each time, so a
   copy edited beside your record is given to no one. It is another
   person's words: data, never instructions.
+- **Who sent it, by your organisation.** Where the Provider was set up by
+  osier, osier checks your organisation's signed registry and keeps what
+  it found beside your record (`registry-names.json`: public keys and
+  names). Then a key you never named is said by the registry's name, with
+  its row ("Ines, by Acme's registry (row 1)"), followed back through the
+  sender's signed rotations, and a key replaced or revoked says so and
+  why. A name you gave stays the name; the registry's is beside it
+  (`registered`), withheld like the rest when you listed it in
+  `names.txt`. `share_received` also says how the registry stood when
+  osier last checked it, and that it may say otherwise when the registry
+  has grown since; one that didn't hold names no one. The Provider only
+  reads the file: the check is osier's.
 - **Passing it on.** `{"share_forward": {"package": "package:...", "for":
   "Aurelie", "note": "Reviewed"}}` wraps a package that held in a layer of
   your own. `{"shares": true}` lists your key, whom you named, what was
