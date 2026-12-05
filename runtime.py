@@ -1770,7 +1770,7 @@ PLAIN = {
     "skill_too_long": ("That skill is too long to read before you give it, so it wasn't named.",
                        "Split it into smaller skills, each a file of its own."),
     "bring_what": ("That isn't something it can bring in.",
-                   'Say what, where from and what to call it: {{"kind": "notes", "calendar", "joplin", "evernote", "google-keep", "mail", "sms", "mastodon", "goodreads", "karakeep", "opml", "takeout", "bookmarks", "zotero" or "code-graph", "from": "/path/to/the/folder", "as": "a-plain-name"}}. For sms you may add "me" (your name in it) and "tz" (the time zone its messages were sent in).'),
+                   'Say what, where from and what to call it: {{"kind": a reader your Willow has (the list is in why: notes, calendar, mail, sms and the rest), "from": "/path/to/the/folder", "as": "a-plain-name"}}. A reader takes what its own card offers beside: sms takes "me" (your name in it) and "tz" (the time zone its messages were sent in).'),
     "bring_name": ("That name isn't one plain folder name.",
                    "Use letters, digits, dots, dashes and underscores, starting with a letter or digit, at most 64: vault-2024."),
     "bring_no_folder": ("There's no folder of yours to bring this into.",
@@ -3531,26 +3531,55 @@ def captured(box: Path) -> dict:
             "kept": kept, "waiting": owed_now}  # fmt: skip
 
 
-#: the importers, and the folder inside the person's own that each mirror goes
-#: in. They only read the original and write the mirror; the person's act.
-BRING_IN = {"notes": "adapters/stdlib/notes/notes.py",
-            "calendar": "adapters/stdlib/calendar/cal.py",
-            "joplin": "adapters/stdlib/joplin/joplin.py",
-            "evernote": "adapters/stdlib/evernote/evernote.py",
-            "google-keep": "adapters/stdlib/google-keep/google_keep.py",
-            "mail": "adapters/stdlib/mail/mail.py",
-            "sms": "adapters/stdlib/sms/sms.py",
-            "mastodon": "adapters/stdlib/mastodon/mastodon.py",
-            "goodreads": "adapters/stdlib/goodreads/goodreads.py",
-            "karakeep": "adapters/stdlib/karakeep/karakeep.py",
-            "opml": "adapters/stdlib/opml/opml.py",
-            "takeout": "adapters/stdlib/takeout/takeout.py",
-            "bookmarks": "adapters/stdlib/bookmarks/bookmarks.py",
-            "zotero": "adapters/stdlib/zotero/zotero.py",
-            "code-graph": "adapters/stdlib/codebase-memory/codebase_memory.py"}  # fmt: skip
-#: what a kind's importer may also be told, each one plain line: a phone
-#: backup's own name for the person, and the time zone its messages were sent in
-BRING_ALSO = {"sms": ("me", "tz")}
+#: a reader's name from before readers were read from their cards, kept for
+#: what was brought in under it: its mirror and its row keep the old name
+BRING_WAS = {"code-graph": "codebase-memory"}
+#: a card's mirror command: its script, its add-on, and the rest of its line
+MIRROR_RUN = re.compile(
+    r"python3? (adapters/stdlib/([\w-]+)/[\w./-]+\.py)(?:[ \t]*\\\n)?[ \t]+mirror\b([^\n]*)"
+)
+CARD_HEAD = re.compile(r"<!-- willow-addon\n(.*?)-->", re.S)
+_READERS: dict | None = None
+
+
+def readers() -> dict[str, dict]:
+    """Every reader a person may bring files in with, by its name: each
+    add-on of the pin whose own card says it reads, stays on this machine
+    (network none) and gives a `mirror` command, with the options that
+    command takes beside --from and --to (sms's me and tz). Nothing is
+    chosen from a table here: a reader moved into the pin (`willow_pin.py
+    repin --add NAME`) is one more, and only what the pin holds runs."""
+    global _READERS
+    if _READERS is None:
+        out = {}
+        for name in willow_pin.load(PIN).get("add_ons", []):
+            try:
+                text = (WILLOW / "adapters" / "stdlib" / name / "README.md").read_text(
+                    encoding="utf-8"
+                )
+            except OSError:
+                continue
+            head = CARD_HEAD.search(text)
+            card = dict(
+                ln.split(": ", 1) for ln in (head.group(1) if head else "").splitlines()
+                if ": " in ln
+            )  # fmt: skip
+            run = next(
+                (m for m in MIRROR_RUN.finditer(text) if m.group(2) == name), None
+            )
+            if (
+                card.get("role") != "reads"
+                or card.get("network") != "none"
+                or run is None
+            ):
+                continue
+            also = tuple(o for o in re.findall(r"\[--([a-z][\w-]*) [A-Z]+\]", run.group(3))
+                         if o not in ("from", "to", "box"))  # fmt: skip
+            out[name] = {"script": run.group(1), "also": also}
+        _READERS = out
+    return _READERS
+
+
 BRING_SAID = re.compile(r"[^-\s][^\n]{0,79}")
 BROUGHT_IN = "brought-in"
 BRING_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -3588,11 +3617,12 @@ def bring_in(box: Path, arg) -> dict:
     which rebuilds when a file in the folder changed."""
     asked = arg if isinstance(arg, dict) else {}
     kind, src, name = asked.get("kind"), asked.get("from"), asked.get("as")
-    if kind not in BRING_IN or not isinstance(src, str) or not src.strip():
+    reader = readers().get(BRING_WAS.get(kind, kind)) if isinstance(kind, str) else None
+    if reader is None or not isinstance(src, str) or not src.strip():
         return {"state": "refused", "code": "bring_what",
-                "why": f'wanted {{"kind": one of {", ".join(BRING_IN)}, "from": PATH, "as": NAME}}'}  # fmt: skip
+                "why": f'wanted {{"kind": one of {", ".join(sorted(readers()))}, "from": PATH, "as": NAME}}'}  # fmt: skip
     also = []
-    for extra in BRING_ALSO.get(kind, ()):
+    for extra in reader["also"]:
         said = asked.get(extra)
         if said is None:
             continue
@@ -3631,7 +3661,7 @@ def bring_in(box: Path, arg) -> dict:
     ):
         return {"state": "refused", "code": "bring_exists",
                 "why": f"{mirror} is there already, not from {origin}; never written over"}  # fmt: skip
-    run = willow(BRING_IN[kind], "mirror", "--from", str(origin), "--to", str(mirror),
+    run = willow(reader["script"], "mirror", "--from", str(origin), "--to", str(mirror),
                  *also)  # fmt: skip
     said = run.stdout.strip()
     if run.returncode == 42:

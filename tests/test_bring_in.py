@@ -698,3 +698,54 @@ def test_each_newer_kinds_original_is_never_changed(box, request, kind, fixture)
     before = snapshot(src)
     assert bring(box, kind, src)["state"] == "brought"
     assert snapshot(src) == before
+
+
+def test_the_readers_are_the_pins_own_by_their_cards():
+    """No table: each reader is an add-on of the pin whose card says it
+    reads, stays on this machine and gives a mirror command, and what more
+    it takes is what that command offers."""
+    got = runtime.readers()
+    assert sorted(got) == ["bookmarks", "calendar", "codebase-memory", "evernote",
+                           "goodreads", "google-keep", "joplin", "karakeep", "mail",
+                           "mastodon", "notes", "opml", "sms", "takeout", "zotero"]  # fmt: skip
+    assert got["sms"]["also"] == ("me", "tz") and got["calendar"]["script"].endswith(
+        "cal.py"
+    )
+    assert all(not r["also"] for n, r in got.items() if n != "sms")
+
+
+def card(root, name, role="reads", network="none", run=True):
+    folder = root / "adapters" / "stdlib" / name
+    folder.mkdir(parents=True)
+    line = f"python adapters/stdlib/{name}/{name}.py mirror --from DIR --to DIR [--who NAME]"
+    folder.joinpath("README.md").write_text(
+        f"<!-- willow-addon\nrole: {role}\nnetwork: {network}\n-->\n# {name}\n\n"
+        + (f"```\n{line}\n```\n" if run else "")
+    )
+
+
+def test_a_reader_added_to_the_pin_is_one_more_and_only_one_that_stays_here(
+    tmp_path, monkeypatch
+):
+    card(tmp_path, "scrolls")
+    card(tmp_path, "cloud-notes", network="https")
+    card(tmp_path, "tallies", role="pages")
+    card(tmp_path, "loose", run=False)
+    pin = tmp_path / "pin.json"
+    pin.write_text(json.dumps({"add_ons": ["scrolls", "cloud-notes", "tallies", "loose",
+                                           "not-there"]}))  # fmt: skip
+    monkeypatch.setattr(runtime, "WILLOW", tmp_path)
+    monkeypatch.setattr(runtime, "PIN", pin)
+    monkeypatch.setattr(runtime, "_READERS", None)
+    got = runtime.readers()
+    assert got == {"scrolls": {"script": "adapters/stdlib/scrolls/scrolls.py",
+                               "also": ("who",)}}  # fmt: skip
+
+
+def test_the_old_name_of_a_reader_still_brings_in_where_it_did(box, tmp_path):
+    got = runtime.call(box, "bring_in", {"kind": "code-graph", "from": str(tmp_path / "x"),
+                                         "as": "g"}, door="pipe")  # fmt: skip
+    assert got.get("code") != "bring_what", got
+    got = runtime.call(box, "bring_in", {"kind": "slack", "from": str(tmp_path), "as": "s"},
+                       door="pipe")  # fmt: skip
+    assert got["code"] == "bring_what" and "codebase-memory" in got["why"]

@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Every reader your Willow has, with no list kept here.** What you can
+  bring in is now read from Willow's own add-ons, as osier does it: each
+  one in the pin that says it reads, stays on your machine and gives a
+  `mirror` command. The same fifteen as before; one more added to the pin
+  can be brought in with at once, and the options it takes come from its
+  own card. `code-graph` still works, and what was brought in under it
+  stays where it was; `codebase-memory` is its name now.
 - **The Provider comes back by itself.** Your assistant now starts
   `keep_up.py`, which keeps the line to it open and starts the Provider
   again behind it when it stops: the request it was answering is told so,
