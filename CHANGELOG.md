@@ -4,6 +4,8 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **`check.py` names itself by `pyproject.toml`,** so the same file is
+  osier's check too, copied unchanged, as `willow_pin.py` is.
 - **A passage says which of your words it doesn't hold.** On your own
   question, a passage the kernel served without every word you asked
   says so beside where it is from: "doesn’t hold “party”". The kernel
