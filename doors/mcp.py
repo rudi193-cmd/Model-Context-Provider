@@ -220,11 +220,19 @@ def listing(box: Path) -> list[dict]:
 CHANGED = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
 
 
+def params_of(msg) -> dict:
+    """A message's params, or {} where it has none, or none that are an
+    object: a request with params of another kind is refused as that
+    before anything reads them."""
+    params = msg.get("params") if isinstance(msg, dict) else None
+    return params if isinstance(params, dict) else {}
+
+
 def era(msg: dict) -> str | None:
     """The version a request says it speaks in its own _meta (2026-07-28
     on), or None for one that says none, which is spoken to as it was
     opened (initialize)."""
-    meta = (msg.get("params") or {}).get("_meta") if isinstance(msg, dict) else None
+    meta = params_of(msg).get("_meta")
     said = meta.get(SPEC + "protocolVersion") if isinstance(meta, dict) else None
     return said if isinstance(said, str) else None
 
@@ -241,7 +249,7 @@ def is_modern(msg) -> bool:
 def caps_of(msg: dict) -> dict:
     """The capabilities a modern request says its client has, for this
     request alone."""
-    meta = (msg.get("params") or {}).get("_meta") or {}
+    meta = params_of(msg).get("_meta") or {}
     caps = meta.get(SPEC + "clientCapabilities") if isinstance(meta, dict) else None
     return caps if isinstance(caps, dict) else {}
 
@@ -263,6 +271,10 @@ def answer(box: Path, msg: dict, ask=None, point=None) -> dict | None:
     _meta says 2026-07-28 is answered as that version asks, statelessly;
     anything else as the version initialize opened."""
     said = era(msg)
+    if isinstance(msg, dict) and "id" in msg and msg.get("params") is not None \
+            and not isinstance(msg["params"], dict):  # fmt: skip
+        return {"jsonrpc": "2.0", "id": msg["id"],
+                "error": {"code": -32602, "message": "invalid params: an object, or none"}}  # fmt: skip
     if is_modern(msg):
         return modern(box, msg)
     if said is not None and said not in VERSIONS and "id" in msg:
@@ -281,7 +293,7 @@ def modern(box: Path, msg: dict) -> dict | None:
     comes back on a retry (multi round-trip requests)."""
     if "id" not in msg:
         return None
-    mid, method, params = msg["id"], msg.get("method"), msg.get("params") or {}
+    mid, method, params = msg["id"], msg.get("method"), params_of(msg)
     caps = caps_of(msg)
 
     def ok(result: dict) -> dict:
@@ -405,7 +417,7 @@ def legacy(box: Path, msg: dict, ask=None, point=None) -> dict | None:
                 "error": {"code": -32600, "message": "invalid request: one JSON object a line"}}  # fmt: skip
     if "id" not in msg:
         return None  # a notification: nothing is owed
-    mid, method, params = msg["id"], msg.get("method"), msg.get("params") or {}
+    mid, method, params = msg["id"], msg.get("method"), params_of(msg)
 
     def ok(result: dict) -> dict:
         return {"jsonrpc": "2.0", "id": mid, "result": result}
@@ -556,7 +568,8 @@ def main(argv: list[str]) -> int:
                      "error": {"code": -32700, "message": "parse error"}}  # fmt: skip
         else:
             if isinstance(msg, dict) and msg.get("method") == "initialize":
-                caps = (msg.get("params") or {}).get("capabilities") or {}
+                caps = params_of(msg).get("capabilities")
+                caps = caps if isinstance(caps, dict) else {}
                 asker.can = "sampling" in caps
                 pointer.can = can_point(caps)
             reply = answer(box, msg, asker if asker.can else None,

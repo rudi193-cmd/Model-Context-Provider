@@ -49,6 +49,8 @@ def test_one_question_is_asked_of_each_place_and_kept_apart(box, theirs):  # noq
     assert "notes/notes.md:1" not in {s["where"] for s in by["@"]["passages"]}
     # nothing written beside their boxes, nothing in the record of what left
     assert not (theirs["garden"].parent / "box.runtime").exists()
+    # each passage of theirs says what of the question it lacks, all the same
+    assert all(isinstance(s.get("lacks"), list) for s in by["garden"]["passages"])
     assert runtime.shared(box)["state"] == "empty"
 
 

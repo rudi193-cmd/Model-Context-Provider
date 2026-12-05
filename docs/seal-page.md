@@ -79,7 +79,12 @@ Under Willow is **Ask your files**: your own question, answered by code
 from your files, each passage by file and line, with no model asked (the
 runtime's `ask`, which only your own door has, and which leaves what a
 model's door last read as it was). Its answer comes out of Willow as a
-card. A click is answered where you made it, and the room looks again by
+card. A passage served without every word of your question says which it
+doesn't hold ("doesn’t hold “party”"): the kernel serves a passage holding
+half your words, and on a broad folder that half is often the ordinary
+ones. It is said by Willow's `why-not`, handed the bite already asked, as
+osier's `ask` says it; nothing served changes. The same goes for a box of
+yours on the desk and for places asked beside each other. A click is answered where you made it, and the room looks again by
 itself when something changes.
 
 **Your projects are where your assistants work for you.** A project is a

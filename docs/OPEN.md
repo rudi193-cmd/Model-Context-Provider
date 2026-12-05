@@ -18,7 +18,7 @@ what is owed, and what was found along the way and not asked for.
 Something found while working goes on the second list unless the owner
 says otherwise. When a thing is done it leaves this page: a line goes in
 the [CHANGELOG](../CHANGELOG.md), and what was learned goes on the page
-that holds its detail. Last held to the code on 2026-12-01.
+that holds its detail. Last held to the code on 2026-12-05.
 
 ## Where things stand
 
@@ -28,17 +28,21 @@ seal only on the person's word in a dialog on their desktop, seen there by
 the owner. That was the key pair's stage 3, by way A with the helper of
 way C.
 
+Since 2026-12-04 (#18) the page is a workspace: a lookup server per box
+keeps the record checked while a session is open, the line to the person's
+own models is open only then, an answer's passages name their file in words
+and open it in an editor on the page, and a file browser brings a file, a
+folder or a box onto a desk to open, change and ask. On this branch the
+pin is Willow's main at ed843fb1 (#419, merged 2026-12-05): bite-serve
+(#418), the `old_key` guards and `why-not --bite`.
+
 ## Owed
 
 1. **The key pair's stage 2, in Willow.** Go, TypeScript, Java, Rust and C#
    check a signed seal by the one rule, held to `vectors/ed25519.json`; the
    law's text (CONST-0-4); a beat for a pair in `kernel.py test`.
    ([open-key.md](open-key.md), section 4, "Still to do")
-2. **Willow's guards read `key` alone.** Between `pair` and `rekey` the word
-   guard lets a read of `old_key` by (`hook_guard.py`, and `kart.py` and
-   `backup.py` the same). The runtime covers it here; the fix is Willow's.
-   ([open-key.md](open-key.md), section 4, "The pin here")
-3. **`box/stack_walk.py` in Die-Namic.** Ruled 2026-11-26, not built: the
+2. **`box/stack_walk.py` in Die-Namic.** Ruled 2026-11-26, not built: the
    forge played at the table through the Provider's door. It waits on
    Die-Namic's repin. ([open-beside.md](open-beside.md))
 
@@ -46,6 +50,11 @@ way C.
 
 Built, and not yet seen where it counts. Each needs the owner's hands.
 
+- **The Provider kept up, in their Claude Code:** the old entry removed
+  and setup's new line added once (`claude mcp remove
+  model-context-provider --scope user`, then the line `set_up.py` prints),
+  and a stop or a repin seen to come back without `/mcp`.
+  ([doors.md](doors.md#the-mcp-door-kept-up))
 - **The old key of the real record:** it proves nothing now; put away or
   deleted, by them.
 - **In a real client:** the `ask-here` desktop dialog; a folder skill;
@@ -66,6 +75,15 @@ Built, and not yet seen where it counts. Each needs the owner's hands.
   worker's words coming back with `job_result`.
 - **The rig's tunnel, end to end:** it stopped at the host key, which is
   the person's step. ([open-rig.md](open-rig.md))
+- **The workspace in a real browser:** the seal page restarted from the
+  hooks checkout, so it is #18's page; the editor's save, the file browser
+  and the desk there, and a desk question asked of their own model through
+  the line.
+- **The old models folder:** `/usr/share/ollama`'s copy is unused since
+  the line runs from their own home's; deleting it is theirs (sudo).
+- **What the line closed:** with Ollama's own service off, willow-bot's
+  deterministic runner and the Grove watcher have no model while no session
+  is open. Whether that stands is theirs to see.
 
 ## The owner's to decide
 
@@ -112,8 +130,9 @@ path); an `ask-here` file to turn the dialog on; a `deny.txt` for
   another record.
 
 **The assistant's shell** ([open-key.md](open-key.md), section 3)
-- A door already running keeps the pin it started with: its refusal should
-  say the door is older than the pin and to reconnect it.
+- A door that hangs isn't seen by `keep_up.py`: a time on each answer,
+  past which it is started again, once how long a real answer can take
+  is known (a report in parts, a local model's draft).
 - No sandbox inside the sandbox, so no Kart job from an assistant's shell
   under either level; a profile of the Provider's own, installed once as
   root, is one way out.
@@ -154,6 +173,11 @@ repositories beside it")
 - Only the tests a change can reach, first (Willow's `test-impact`).
   Splitting the largest test file was measured and left.
 
+**Lookups**
+- A bite through the lookup server is 0.44 s, against 0.61 s without it;
+  most of what is left is parsing the record again, fixity rows being 13 of
+  its 17.9 MB. Fixity rows kept as a digest is the next lever (Willow's).
+
 ## Designed, not built
 
 - **The rest of the workspace** (2026-12-01, mockup 11 for an everyday
@@ -161,9 +185,11 @@ repositories beside it")
   light mode; dropping a card on another to ask them beside each other;
   notes kept per project; asking inside one project only; your word asked
   in the desktop dialog also where the key is in your own account, so a
-  click alone never seals. The room, the projects as rooms of their own
-  (to do, the shelf, Allow and Stop), coming up, the ask box, the sizes and
-  the Workshop are built ([seal-page.md](seal-page.md)).
+  click alone never seals; a file dragged into the room; several files open
+  side by side on the desk. The room, the projects as rooms of their own
+  (to do, the shelf, Allow and Stop), coming up, the ask box, the sizes, the
+  Workshop, the editor, the file browser and the desk are built
+  ([seal-page.md](seal-page.md)).
 - **A model on the person's own rig, sealed**: the card, the exam, the path
   and the drift check, five steps. ([open-rig.md](open-rig.md))
 - **The code where only an administrator writes**, for all of it and not

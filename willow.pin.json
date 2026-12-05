@@ -1,7 +1,7 @@
 {
   "_what": "The Willow this runtime was built on: its commit, and every file of what runs, by SHA-256. willow_pin.py refuses a checkout whose files differ; repin is the one way to move it.",
   "willow": "https://github.com/willow-memory/Willow",
-  "commit": "798b028daaa9c7ea89377586f6d53fd59e63c5ec",
+  "commit": "ed843fb181ea8dba7a0e9faa34fdcc8079b837bd",
   "add_ons": [
     "approved-only",
     "backup",
@@ -58,6 +58,7 @@
     "timeline",
     "todo",
     "what-changed",
+    "why-not",
     "zotero"
   ],
   "deps": [
@@ -67,8 +68,8 @@
     "kernel.py": "1622dc52689a31d2047f12ae1ef3efbd340c3c1a995f7a9becfc5ba75b646f26",
     "adapters/stdlib/approved-only/README.md": "cb8f040441debf3512a0452457d333daaef1aa3b80594fa9c8edc14fa74c9a3e",
     "adapters/stdlib/approved-only/approved_only.py": "3f4b4bc5ec73589893e50df7efd20dca8888fdda178b85641ff0d9b2174928b0",
-    "adapters/stdlib/backup/README.md": "141bf0d79a971b80a780e4a199cdd0f132415e2a3640b4cfa64546bc6e28024d",
-    "adapters/stdlib/backup/backup.py": "c2a0bdd3707724e3b455cefc08675a674b4adcfbb2a961800a64309c0f46fce2",
+    "adapters/stdlib/backup/README.md": "d33e67367ae8db90e2e5963a5dd05cfa85cd53af29f636f339e26dad3f21e371",
+    "adapters/stdlib/backup/backup.py": "f1add8b629df8331954bdf9f02ba42c40aac232db82f8c741d1fd6cb223814f6",
     "adapters/stdlib/batch-ask/README.md": "78f1b939dbc19be106a4203d9db5019e746b386a253a0a62a511b0b0858e0f6e",
     "adapters/stdlib/batch-ask/scan.py": "13c48568011c7792fb9502b31333d32b43913d781a4cae20d41c5bc13ec0a176",
     "adapters/stdlib/box-health/README.md": "eae13fdfea08f9f4df6dd6451caf09ca955b40c00c37ab246dabb2634aa5cee5",
@@ -92,8 +93,8 @@
     "adapters/stdlib/hook-feedback/README.md": "e9181cf51a8d092062658734927511d0a927edd7cf2e8c8c20d145bfb6c28c6b",
     "adapters/stdlib/hook-feedback/corrections.txt": "6550ff13621441329254c6ce0ae8538505015d2610a8787eeda16c5462b63fa9",
     "adapters/stdlib/hook-feedback/hook_feedback.py": "99eebcdbd7edd3c6326c6a74c7a83859f96258675018c8b96c0dd7e4e5e911d2",
-    "adapters/stdlib/hook-guard/README.md": "3ca9ae3b93e2deb54abf62bcdb3a66e944fdd2bbb1745fdf86ddcdaa5c459a29",
-    "adapters/stdlib/hook-guard/hook_guard.py": "eff52ab6578242497621a0c356872780ab3de194f5ce133c800be03372130168",
+    "adapters/stdlib/hook-guard/README.md": "2b4635f4354c5bcad9d25a44252981f63d241d7fbf3cfa930645e4077fcc9356",
+    "adapters/stdlib/hook-guard/hook_guard.py": "bc620405333d4d0df93db8122a31b84bfaa4659d8e5b5a30272e4205737015a7",
     "adapters/stdlib/hook-handoff/README.md": "f26f7a09ac7924cd0f67e66bf518972cbdd1a9d7eeca9c9ea8a833d45b2801e0",
     "adapters/stdlib/hook-handoff/hook_handoff.py": "e85893882a5ceb9f649ac7ede01c16855248eeadbedd39a7fa9a2645918ebab4",
     "adapters/stdlib/hook-leaks/README.md": "5c28aa0900a31682310068adfe709e4704cc0a106d5a719d2f9d911fbfab6223",
@@ -159,8 +160,8 @@
     "adapters/stdlib/todo/todo.py": "a873476219165f0921aade96b18c258d2a5a3e25a93cca4b9c0d120108d9949a",
     "adapters/stdlib/what-changed/README.md": "ed6c4c66cdb20cfb613d77ac86649ff562957321d9bbd6a1366b35f02a29e1cb",
     "adapters/stdlib/what-changed/what_changed.py": "bcd8c01eb66951323a1e1ecf158605b9f8f0d046c3e883c2aabe58a4493b52e5",
-    "adapters/deps/kart/README.md": "18004cf87543d871c9b16cc4e54009e56475457912e301b98aa9f8e6becfd81a",
-    "adapters/deps/kart/kart.py": "98f0be74e1b79adb71a00bdfa01b3f60b2228ee04a53a85fad6fa6a6fbe85b80",
+    "adapters/deps/kart/README.md": "3679e839f5bd4f611398d507bfdf607f64f21da84ebb8fafde3e9fc81fdb31ca",
+    "adapters/deps/kart/kart.py": "953de8e61a3ca47134c6c8c731814f57044b1f668cf20ed376d30e07eaca4072",
     "adapters/deps/kart/requirements-floor.txt": "d04d431fa4e26567611c60c8ca21ba35315ac5199a80e3a2ef1c427a4becc9a8",
     "adapters/deps/kart/requirements.txt": "f57c5eaf4102118b7bd6f3889303498e6854935f9df3bd36c899fa39165f6160",
     "adapters/stdlib/mastodon/README.md": "99451f54b36ab3fba8410c82c7c720ce3750077d123ae6b266ed15fd70c5f9c5",
@@ -186,6 +187,8 @@
     "adapters/stdlib/bite-serve/README.md": "4bc142c014de131187d005aa5318bb20e113ba5051b62ac16bbfc1b214fb992d",
     "adapters/stdlib/bite-serve/bite_serve.py": "0069707b903eadbdf29c47cb8aa1d8471e16e34b69b83aeb425281990a24397b",
     "adapters/stdlib/indexed-bite/README.md": "fdcc5f393938c1fa84faec99b30667885bbe3e011a420777806e06d741aaf840",
-    "adapters/stdlib/indexed-bite/indexed_bite.py": "d4efa9d0c4621de0b806cabbf656add3aee47c4bde571bb82e3bc57d6b11dfd9"
+    "adapters/stdlib/indexed-bite/indexed_bite.py": "d4efa9d0c4621de0b806cabbf656add3aee47c4bde571bb82e3bc57d6b11dfd9",
+    "adapters/stdlib/why-not/README.md": "b5ce0c9d15d39f0585bd2ad4089ae414e4db68b5259722c9af98485b82a8ddd3",
+    "adapters/stdlib/why-not/why_not.py": "dc79d51dfb611f52b651d344f0b8e0386204495daa54d86161ccd01f9478db4e"
   }
 }

@@ -354,3 +354,23 @@ def test_a_client_that_reconnects_to_changed_words_is_told_at_the_start(box):
     (a, b) = (door.listing(box), door.listing(box))
     b[0]["description"] += " More."
     assert runtime.tools_fingerprint(a) != runtime.tools_fingerprint(b)
+
+
+def test_params_that_are_not_an_object_are_refused_and_the_door_stays_up(box):
+    got = wire(
+        box,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"capabilities": "x"},
+        },
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": "page"},
+        ask(3, "ping"),
+    )
+    assert [g["id"] for g in got] == [1, 2, 3]
+    assert (
+        "result" in got[0]
+        and got[1]["error"]["code"] == -32602
+        and got[2]["result"] == {}
+    )

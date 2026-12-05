@@ -154,7 +154,13 @@ add-on. `brought_in` lists what was brought in, from where and when, and
 `status` shows it under "Brought in". The list is `brought-in.json` beside
 the record, so `backup` and `restore` carry it.
 
-The kinds, and what each reads from the folder you point at:
+The kinds are Willow's own readers, as many as the pin holds: each add-on
+in [willow.pin.json](../willow.pin.json) whose card says it reads, stays on
+this machine and gives a `mirror` command. Nothing in the code lists them,
+so a reader moved into the pin (`python willow_pin.py repin --add NAME`)
+can be brought in with at once, and what more it takes (sms's `me` and
+`tz`) is what its own `mirror` line offers. Today they are, with what each
+reads from the folder you point at:
 
 | Kind | Reads |
 |---|---|
@@ -170,7 +176,7 @@ The kinds, and what each reads from the folder you point at:
 | `takeout` | a Google Takeout's My Activity and YouTube history, as dated lines |
 | `bookmarks` | browser bookmarks (an HTML or Firefox JSON export) and history, from a copy of its SQLite file |
 | `zotero` | a copy of `zotero.sqlite`: items, notes and annotations, each with its citation |
-| `code-graph` | codebase-memory-mcp's graph (a `.db` copy): each function, its file and line, and what it calls |
+| `codebase-memory` (or `code-graph`, its name before) | codebase-memory-mcp's graph (a `.db` copy): each function, its file and line, and what it calls |
 | `mail` | email files (`.eml`) and mailboxes (`.mbox`), each message with its sender, recipients, date and subject above its body; attachments are named, never read |
 | `sms` | a phone's backup of its texts and calls (Android's SMS Backup & Restore files, or an iPhone backup's messages database), a section a person, a line a message |
 

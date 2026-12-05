@@ -49,6 +49,35 @@ next.
 | `doors/guard.py` | a model, through its host | Claude Code's hooks around what the assistant does: before and after a tool call, at a turn's end, at a session's start, before a summary |
 | `doors/session.py` | the person | Session start/end: each session closed for one seal; at the next start the person is told what waits (Claude `systemMessage`, Cursor `user_message` + desktop notice). Cursor also nudges after this server's MCP tools |
 
+### The MCP door, kept up
+
+An assistant starts its MCP server as a child on a pipe of its own, so
+when the server stops, the session goes without it until you type `/mcp`.
+Setup has the assistant start `keep_up.py --box BOX` instead, which holds
+that pipe and starts `doors/mcp.py` behind it:
+
+- **When the door stops**, each request it hadn't answered is answered
+  with that, in plain words ("what this asked may have been done in part:
+  look before asking again"), and the next request starts a new door,
+  handed again the `initialize` the session opened with. Nothing is
+  asked again for you: a request that may have written something isn't
+  repeated.
+- **When the door's code or Willow's pin has moved** since it started (a
+  repin, a pull), the next request starts a new door, between answers and
+  never in the middle of one, so a session is never left refusing with
+  `willow_unpinned` on a pin it no longer has. An open stream (2026-07-28's
+  `subscriptions/listen`) is told it ended, as at the end of a session.
+- **A door that stops three times in a minute** isn't started again until
+  the minute is out, and each request meanwhile is told so; why it stopped
+  is in the assistant's log for the server, where the door's own words go.
+- **A door that hangs** is not seen: that is still `/mcp`.
+
+It imports no door and decides nothing; lines pass through it as they are.
+A client set up before it has `doors/mcp.py` in its settings, and setup's
+`--write` won't change an entry that differs: remove the old entry (for
+Claude Code, `claude mcp remove model-context-provider --scope user`) and
+add the line setup prints.
+
 ## The guard door
 
 The two hook doors face the assistant's own program, calling at a moment of

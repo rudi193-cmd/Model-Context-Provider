@@ -468,11 +468,11 @@ the pin is `d8e3bca41263`, and each place was read against a paired box,
   standing; no backup holds either secret; and once the box is rekeyed
   and both files are gone, `verify`, a question, what waits and a sealed
   page all answer. That last is what account A waits on.
-- *Found, not fixed, Willow's:* the word guard refuses a read of `key`
-  and lets one of `old_key` by (`hook_guard.py` reads `key` alone, as
-  `kart.py` and `backup.py` do). Seen by hand: `cat` and Read of the old
-  secret both passed the guard door. Until then `hide-shell`, the
-  managed settings, or running `rekey` soon after `pair` cover it.
+- *Found, and fixed in Willow:* the word guard refused a read of `key`
+  and let one of `old_key` by (`hook_guard.py` read `key` alone, as
+  `kart.py` and `backup.py` did). Seen by hand: `cat` and Read of the old
+  secret both passed the guard door. All three read both secrets since
+  Willow #419 (ed843fb1, 2026-12-05), with a test each; pinned here.
 - *Not looked at:* a way to pair from here (stage 3), and the words of
   the seal page and setup, which still speak of one key.
 

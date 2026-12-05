@@ -4,6 +4,32 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A passage says which of your words it doesn't hold.** On your own
+  question, a passage the kernel served without every word you asked
+  says so beside where it is from: "doesn’t hold “party”". The kernel
+  serves a passage holding half your words, which on a broad folder is
+  often the ordinary half, so you see a near miss for what it is before
+  you rely on it or seal it. osier's `ask` already said this; it comes by
+  Willow's `why-not`, handed the bite you already have, so it costs
+  milliseconds. Nothing served changes. The pin moves to Willow ed843fb1
+  (#419, merged 2026-12-05), with `why-not --served`/`--bite` and the
+  `old_key` guards.
+- **Every reader your Willow has, with no list kept here.** What you can
+  bring in is now read from Willow's own add-ons, as osier does it: each
+  one in the pin that says it reads, stays on your machine and gives a
+  `mirror` command. The same fifteen as before; one more added to the pin
+  can be brought in with at once, and the options it takes come from its
+  own card. `code-graph` still works, and what was brought in under it
+  stays where it was; `codebase-memory` is its name now.
+- **The Provider comes back by itself.** Your assistant now starts
+  `keep_up.py`, which keeps the line to it open and starts the Provider
+  again behind it when it stops: the request it was answering is told so,
+  and the next one has a fresh Provider, already opened as your session
+  was. After a repin or a pull, the next request gets one on the new
+  code, so a session no longer refuses everything on a pin it no longer
+  has. If it stops three times in a minute it rests and says so. No more
+  `/mcp` for those. The door itself no longer stops on a request whose
+  `params` aren't an object: it says so and goes on.
 - **Your files, and a desk to bring them onto.** "Your files" on the page
   browses your home folder. Bring in a file, a folder or a box and it sits
   on your desk on Home, by where it lives, nothing copied. A file opens in
