@@ -44,7 +44,9 @@ with bite-serve (#418).
 2. **Willow's guards read `key` alone.** Between `pair` and `rekey` the word
    guard lets a read of `old_key` by (`hook_guard.py`, and `kart.py` and
    `backup.py` the same). The runtime covers it here; the fix is Willow's.
-   ([open-key.md](open-key.md), section 4, "The pin here")
+   Built 2026-12-05 on Willow's branch `ccr-0ae53aeb-32fl0l` (all three
+   read both secrets, with a test each), waiting on the owner's merge and
+   then a repin. ([open-key.md](open-key.md), section 4, "The pin here")
 3. **`box/stack_walk.py` in Die-Namic.** Ruled 2026-11-26, not built: the
    forge played at the table through the Provider's door. It waits on
    Die-Namic's repin. ([open-beside.md](open-beside.md))
