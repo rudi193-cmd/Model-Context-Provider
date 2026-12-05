@@ -71,15 +71,38 @@ LAUNCH = (
 )
 
 
+#: the file keep_up.py watches: touched each time the work moves on, so a
+#: door that has stopped moving can be told from one that is still working
+BEAT = os.environ.get("KEEP_UP_BEAT", "")
+_BEAT_AT = [0.0]
+
+
+def beat() -> None:
+    """The work moved on (a request began or ended, a command ran, a model
+    answered): said to keep_up.py, at most once a second. Only ever from the
+    work itself, never a timer, so a door that hangs stops beating."""
+    if not BEAT or time.monotonic() - _BEAT_AT[0] < 1:
+        return
+    _BEAT_AT[0] = time.monotonic()
+    try:
+        os.utime(BEAT)
+    except OSError:
+        pass
+
+
 def willow(*args: str) -> subprocess.CompletedProcess:
     """Run one of Willow's commands, its output caught."""
     # it may propose, seal or decline; asking what waits never does
     if args[1:2] not in (("bite",), ("out",)) and args[:1] != (SEALS_WAITING,):
         OWED.clear()
-    return subprocess.run(
-        [sys.executable, "-c", LAUNCH, *args],
-        cwd=WILLOW, capture_output=True, text=True, check=False,
-    )  # fmt: skip
+    beat()
+    try:
+        return subprocess.run(
+            [sys.executable, "-c", LAUNCH, *args],
+            cwd=WILLOW, capture_output=True, text=True, check=False,
+        )  # fmt: skip
+    finally:
+        beat()
 
 
 def state(box: Path) -> Path:
@@ -1581,7 +1604,9 @@ def local_ask(url: str, model: str, timeout: float = 300):
             headers={"Content-Type": "application/json"},
         )  # fmt: skip
         with opener.open(req, timeout=timeout) as r:
-            return json.loads(r.read())["choices"][0]["message"]["content"]
+            got = json.loads(r.read())["choices"][0]["message"]["content"]
+        beat()
+        return got
 
     ask.to = f"{model} at {url} (this machine)"
     return ask
@@ -2015,10 +2040,12 @@ def names(box: Path) -> list[str]:
 
 def scrub(texts: list[str]) -> list[str]:
     """Willow's privacy scrub over texts joined by SPLIT, split again."""
+    beat()
     run = subprocess.run(
         [sys.executable, PRIVACY, "scrub"], cwd=WILLOW, input=SPLIT.join(texts),
         capture_output=True, text=True, check=False,
     )  # fmt: skip
+    beat()
     if run.returncode != 0:
         raise RuntimeError("privacy scrub failed: " + run.stderr.strip()[:200])
     return run.stdout.removesuffix("\n").split(SPLIT)
@@ -2880,10 +2907,14 @@ HOOK_FEEDBACK = "adapters/stdlib/hook-feedback/hook_feedback.py"
 def hooked(sent: dict, *args: str) -> subprocess.CompletedProcess:
     """One of Willow's hooks, handed what the assistant's host sent."""
     OWED.clear()  # a hook may propose (a correction of the person's)
-    return subprocess.run(
-        [sys.executable, *args], cwd=WILLOW, input=json.dumps(sent),
-        capture_output=True, text=True, check=False,
-    )  # fmt: skip
+    beat()
+    try:
+        return subprocess.run(
+            [sys.executable, *args], cwd=WILLOW, input=json.dumps(sent),
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+    finally:
+        beat()
 
 
 #: the hooks around what an assistant does, by name, and what each is for.
@@ -7557,6 +7588,7 @@ def call(
     runtime decides when, and what."""
     global OWED_FOR
     OWED_FOR += 1
+    beat()
     share_writes(box)
     try:
         got = decided(box, verb, arg, door, ask, where, session)
@@ -7570,6 +7602,7 @@ def call(
             got = point_person(box, got, door, point)
         return got
     finally:
+        beat()
         OWED_FOR -= 1
         if not OWED_FOR:
             OWED.clear()

@@ -113,9 +113,9 @@ Built, and not yet seen where it counts. Each needs the owner's hands.
   word; boxes that point rather than copy; `words-later-set-aside`; the
   default model for `model-sentence`; the six verdicts' one vocabulary,
   parked. ([open-beside.md](open-beside.md))
-- **Changes to Willow:** more of #383 (add-ons that crash on a box laid
-  with `--from`); what Kartikeya's scan of a job missed; a "nothing hosted"
-  check. ([open-willow.md](open-willow.md))
+- **Changes to Willow:** the Forge on a box laid with `--from` (#383 is
+  closed: no add-on crashes on one); what Kartikeya's scan of a job missed;
+  a "nothing hosted" check. ([open-willow.md](open-willow.md))
 
 ## The owner's own
 
@@ -137,9 +137,11 @@ path); an `ask-here` file to turn the dialog on; a `deny.txt` for
   another record.
 
 **The assistant's shell** ([open-key.md](open-key.md), section 3)
-- A door that hangs isn't seen by `keep_up.py`: a time on each answer,
-  past which it is started again, once how long a real answer can take
-  is known (a report in parts, a local model's draft).
+- A door that hangs is stopped by `keep_up.py` (2026-12-05) when neither
+  its beat nor its CPU time moves for 10 minutes; a door that waits on
+  something outside it for longer, using no CPU and with no limit of its
+  own (a slow network disk, a lock held elsewhere), would be stopped too.
+  On Windows itself a hang is still `/mcp`.
 - No sandbox inside the sandbox, so no Kart job from an assistant's shell
   under either level; a profile of the Provider's own, installed once as
   root, is one way out.

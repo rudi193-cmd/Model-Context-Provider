@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A Provider that hangs is started again.** `keep_up.py` watches a
+  Provider that owes an answer: the runtime marks each step of real work,
+  and the Provider and its programs use CPU. When neither moves for 10
+  minutes, it is stopped with everything it started, what it owed is
+  answered in plain words, and the next request starts a new one. A
+  Provider waiting on your assistant or on you isn't watched until that
+  is answered.
 - **Who sent you a package, by your organisation's registry.** Where
   osier set the Provider up, a package from a key you never named says
   whose it is by your organisation's signed registry ("Ines, by Acme's
