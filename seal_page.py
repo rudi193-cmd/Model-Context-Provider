@@ -175,6 +175,7 @@ label { font-size: .85rem; color: var(--soft); }
 .file a.src { color: inherit; font-weight: 600; text-decoration: none; border-bottom: 1px dotted currentColor; }
 .file a.src:hover { color: var(--ink, inherit); }
 .file .where { opacity: .55; font-size: .72rem; margin-left: .35rem; }
+.file .lacks { color: #a15c00; font-size: .78rem; margin-left: .5rem; }
 .file-edit { padding: .75rem; }
 .crumbs { font-size: .9rem; }
 .browse li.f { display: flex; gap: .6rem; align-items: center; padding: .25rem 0;
@@ -2429,8 +2430,13 @@ def from_line(s: dict, place: str = "") -> str:
     that opens the file here, at that line. The place a model cites stays,
     small, after."""
     where = str(s.get("where", ""))
+    lacks = s.get("lacks") or []
+    # the question's words this passage doesn't hold: served on the rest,
+    # which on a broad folder is often the ordinary half (osier's `lacks`)
+    missing = (f' <span class="lacks">doesn’t hold {esc(", ".join(f"“{w}”" for w in lacks[:6]))}</span>'
+               if lacks else "")  # fmt: skip
     if not s.get("opens"):
-        return f'<p class="file">{esc(where)}</p>'
+        return f'<p class="file">{esc(where)}{missing}</p>'
     name = s.get("title") or s.get("file") or where
     desk = str(s.get("desk") or "")
     href = file_link(where, place, desk, int(s.get("line") or 1)) + (
@@ -2444,7 +2450,7 @@ def from_line(s: dict, place: str = "") -> str:
         bits.append(f"changed {ago(s['changed'])}")
     shown = f"{s.get('file', '')}:{s.get('line', 1)}" if desk else where
     return (f'<p class="file">{" · ".join(bits)} '
-            f'<span class="where">{esc(shown)}</span></p>')  # fmt: skip
+            f'<span class="where">{esc(shown)}</span>{missing}</p>')  # fmt: skip
 
 
 def answer_card(asked: str, got: dict) -> str:

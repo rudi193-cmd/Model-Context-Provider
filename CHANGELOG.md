@@ -4,6 +4,16 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **A passage says which of your words it doesn't hold.** On your own
+  question, a passage the kernel served without every word you asked
+  says so beside where it is from: "doesn’t hold “party”". The kernel
+  serves a passage holding half your words, which on a broad folder is
+  often the ordinary half, so you see a near miss for what it is before
+  you rely on it or seal it. osier's `ask` already said this; it comes by
+  Willow's `why-not`, handed the bite you already have, so it costs
+  milliseconds. Nothing served changes. The pin moves to a Willow branch
+  with `why-not --served`/`--bite` and the `old_key` guards, so it waits
+  on that branch's merge.
 - **Every reader your Willow has, with no list kept here.** What you can
   bring in is now read from Willow's own add-ons, as osier does it: each
   one in the pin that says it reads, stays on your machine and gives a

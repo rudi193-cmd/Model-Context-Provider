@@ -950,3 +950,25 @@ def test_your_projects_include_one_with_only_a_task(box, browser):
     browser.open()
     add_task(browser, "/work/roof", "Get a second quote")
     assert 'data-folder="/work/roof"' in browser.page()
+
+
+def test_a_passage_says_which_of_your_words_it_doesnt_hold(box):
+    """The kernel serves a passage holding half the question's words. On
+    your own question, each passage says the words it lacks (osier's
+    `lacks`, by Willow's why-not), so one served on the ordinary half shows
+    as that. What is served, and its order, are the kernel's own."""
+    got = runtime.ask_own(box, "when is the frost party")
+    (p,) = got["passages"]
+    assert p["where"] == "garden.md:1" and p["lacks"] == ["party"]
+    card = seal_page.answer_card("when is the frost party", got)
+    assert "doesn’t hold “party”" in card
+    whole = runtime.ask_own(box, "when does the first frost come")
+    assert whole["passages"][0]["lacks"] == []
+    assert "doesn’t hold" not in seal_page.answer_card("q", whole)
+    assert [q["where"] for q in got["passages"]] == [
+        s["where"]
+        for s in json.loads(runtime.bite(box, "when is the frost party").stdout)[
+            "served"
+        ]
+    ]
+    assert not list(runtime.state(box).glob("bite.*.json"))  # handed over, then gone

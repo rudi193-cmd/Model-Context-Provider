@@ -943,6 +943,37 @@ def read(box: Path, question: str) -> dict:
     return got
 
 
+WHY_NOT = "adapters/stdlib/why-not/why_not.py"
+
+
+def lacking(box: Path, question: str, got: dict, mine: Path | None = None) -> dict:
+    """Beside each passage a bite served, the question's words it doesn't
+    hold, by the kernel's own matching (Willow's why-not, handed the bite,
+    so the folder isn't read again), as osier's `ask` says it. The kernel
+    serves a passage holding half the words, which on a broad folder is
+    often the ordinary half: this says so to the person, and changes
+    nothing served. {where: [word, ...]}; {} when it can't be said. BOX is
+    the box asked, for its words list; the bite is handed over beside MINE,
+    the person's own record, so nothing is written beside a box of theirs."""
+    served = [s for s in got.get("served", []) if isinstance(s, dict)]
+    if not served:
+        return {}
+    fd, name = tempfile.mkstemp(prefix="bite.", suffix=".json", dir=state(mine or box))
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump({"served": served}, f)
+        run = willow(WHY_NOT, "--box", str(box), question, "--bite", name, "--json")
+    finally:
+        os.unlink(name)
+    try:
+        rows = [r for g in json.loads(run.stdout)["groups"] for r in g["rows"]]
+    except (ValueError, KeyError, TypeError):
+        return {}
+    return {r["where"]: ([] if r["what"] == "holds every word"
+                         else r["what"].removeprefix("lacks ").split(", "))
+            for r in rows}  # fmt: skip
+
+
 def ask_own(box: Path, question: str) -> dict:
     """The person asking their own files, from their own page: the kernel's
     bite, answered to them alone, each passage with where it is from. No
@@ -955,7 +986,9 @@ def ask_own(box: Path, question: str) -> dict:
     if run.returncode == 2:
         return {"state": "refused", "code": "record_broken", "why": run.stderr.strip()}
     got = json.loads(run.stdout)
-    served = [{**source_said(box, str(s.get("where", "?"))), "text": str(s.get("text", ""))}
+    lacks = lacking(box, question, got)
+    served = [{**source_said(box, str(s.get("where", "?"))), "text": str(s.get("text", "")),
+               **({"lacks": lacks[s["where"]]} if s.get("where") in lacks else {})}
               for s in got.get("served", []) if isinstance(s, dict)]  # fmt: skip
     return {"state": got.get("state", "empty"), "passages": served}
 
@@ -1329,7 +1362,9 @@ def desk_ask(box: Path, arg) -> dict:
         got = read_box(box, real, question)
         if got.get("state") == "refused":
             return got
-        served = [{**source_said(real, str(s.get("where", "?"))), "text": str(s.get("text", ""))}
+        lacks = lacking(real, question, got, box)
+        served = [{**source_said(real, str(s.get("where", "?"))), "text": str(s.get("text", "")),
+                   **({"lacks": lacks[s["where"]]} if s.get("where") in lacks else {})}
                   for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
         return {"state": "answered", "by": "your box, by code", "passages": served}
     if arg.get("model"):
@@ -4561,8 +4596,11 @@ def beside(box: Path, arg) -> dict:
         got = ask_own(box, question) if b is None else read_box(box, b, question)
         if got.get("state") == "refused":
             return got
+        lacks = lacking(b, question, got, box) if b is not None else {}
         served = [{**source_said(b or box, str(s.get("where", "?"))),
-                   "text": str(s.get("text", "")), "box": n}
+                   "text": str(s.get("text", "")), "box": n,
+                   **({"lacks": s["lacks"]} if "lacks" in s else {}),
+                   **({"lacks": lacks[s["where"]]} if s.get("where") in lacks else {})}
                   for s in got.get("served", got.get("passages", [])) if isinstance(s, dict)]  # fmt: skip
         out.append({"place": n, "passages": served, "found": len(served)})
     held = sum(p["found"] for p in out)
