@@ -105,8 +105,53 @@ def willow(*args: str) -> subprocess.CompletedProcess:
         beat()
 
 
+class InReach(Exception):
+    """The box, or the folder the runtime keeps beside it, is in a folder the
+    box reads. The words say why, and where to lay the box instead."""
+
+
+def in_reach(box: Path) -> str:
+    """ "" when the box and the runtime's folder beside it are clear of every
+    folder the box reads (its pile and each of its sources, by its own
+    kernel.json: only those two settings are read, never the key it names);
+    else why not, in plain words. The kernel serves every file under such a
+    folder as the person's own passage, so a model's note kept in the
+    runtime's folder would come back cited as theirs. Hidden folders (a name
+    beginning with a dot) are skipped by the kernel's walk, so a box under
+    one, like ~/notes/.willow/box, is fine."""
+    try:
+        cfg = json.loads((box / "kernel.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(cfg, dict):
+        return ""
+    named = [cfg.get("pile")]
+    srcs = cfg.get("sources")
+    named += list(srcs.values()) if isinstance(srcs, dict) else []
+    # the runtime's folder is beside the box as it is named, which may be a
+    # link into the folder while the box itself lies outside it
+    mine = {"the box": box.resolve(),
+            "its runtime folder": box.parent.resolve() / (box.name + ".runtime")}  # fmt: skip
+    for n in named:
+        if not isinstance(n, str) or not n or n.startswith("@"):
+            continue  # a list of files, not a folder: nothing is read from beside it
+        folder = Path(n).expanduser().resolve()
+        for what, at in mine.items():
+            if at == folder or folder in at.parents:
+                rel = at.relative_to(folder)
+                if not any(part.startswith(".") for part in rel.parts):
+                    return (f"{what} ({at}) is inside {folder}, a folder this box reads, "
+                            "so the files kept there would be served as the person's own. "
+                            "Lay the box beside that folder, not in it, or under a hidden "
+                            "folder (one whose name begins with a dot)")  # fmt: skip
+    return ""
+
+
 def state(box: Path) -> Path:
     """Where the runtime keeps what it handed a model: beside the box, never in it."""
+    why = in_reach(box)
+    if why:
+        raise InReach(why)
     d = box.parent / (box.name + ".runtime")
     d.mkdir(exist_ok=True)
     return d
@@ -1922,6 +1967,8 @@ PLAIN = {
                      "The reason it gave names the action or the argument that was missing: call it again with that."),
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
+    "runtime_in_reach": ("The box, or the folder the runtime keeps beside it, is inside a folder the box reads, so nothing was done.",
+                         "Lay the box beside the folder it reads, not in it (or under a hidden folder, one whose name begins with a dot), then point the assistant at the new box."),
     "key_changed": ("Your record names a different key from the one written down for it on this machine, so nothing was done.",
                     "Tell the person: someone or something has changed their record's settings. Run: python set_up.py --box {box} (it says what each names)."),
     "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",
@@ -7719,6 +7766,11 @@ def decided(
         got = {"state": "refused", "code": "willow_unpinned",
                "why": f"{WILLOW}: " + "; ".join(off[:5])}  # fmt: skip
         return plain(got, box, faces, verbs)
+    why = in_reach(box)
+    if why:  # never keep the runtime's files where the kernel would serve them
+        return {"state": "refused", "code": "runtime_in_reach", "why": why,
+                "say": PLAIN["runtime_in_reach"][0],
+                "next": "Tell the person: " + PLAIN["runtime_in_reach"][1]}  # fmt: skip
     wrong = anchor_wrong(box)
     if wrong:  # never answer from a record held to a key that isn't the person's
         got = {"state": "refused", "code": "key_changed", "why": wrong}
