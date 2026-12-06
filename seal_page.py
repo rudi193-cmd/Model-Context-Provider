@@ -1922,13 +1922,25 @@ def done_said(came: dict) -> str:
 def page_files(box: Path, claim: str) -> list[str]:
     """The files of the page a model's sentence was said of. The sentence's
     claim names its scope; the scope's proposal names its passages by the
-    kernel's ids; the record's bites say where each id was served from.
-    Read here, on the person's side, never a word of the passages."""
+    kernel's ids; the record's bites say where each id was served from,
+    where they were made before a bite row kept only a marked place (Willow
+    #424). Since, where each passage of the scope lives is what was kept
+    beside the box when it was proposed, by the passage's hash. Read here,
+    on the person's side, never a word of the passages."""
     scope = SUBJECT.search(claim or "")
     cites = set(whole(box, scope.group(0)).get("cites", [])) if scope else set()
     if not cites:
         return []
     files = set()
+    try:
+        kept = json.loads((runtime.state(box) / "places.json").read_text())
+    except (OSError, ValueError):
+        kept = {}
+    for text in runtime.scopes(box).get(scope.group(0), []):
+        at = kept.get(hashlib.sha256(text.encode()).hexdigest(), {})
+        files.add(
+            str(at.get("where", "") if isinstance(at, dict) else "").rsplit(":", 1)[0]
+        )
     try:
         lines = (box / "record.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:

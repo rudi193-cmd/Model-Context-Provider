@@ -4,6 +4,14 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Willow with no file names on its record, and its box pinned**
+  (2026-12-06). The pin moves to a Willow whose bite rows keep a marked
+  place, never a file's name (Willow #424), and whose record pins the key
+  and folders a box was made with, so settings pointed at another key or
+  folder are refused (Willow #436). The seal page names the files a
+  model's sentence was said of from what was kept beside the box when its
+  page was proposed, and from a bite row's own `where` on a record made
+  before.
 - **A narrator's words kept from models stay kept** (2026-12-05). A grant
   in Willow's consent-register may keep a narrator's words from the cloud
   or from every model (`--not-to`); osier keeps which of a box's files
