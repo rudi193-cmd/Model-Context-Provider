@@ -4,6 +4,18 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **Since you last looked** (2026-12-06). A card on Home goes over every
+  box listed in `boxes.txt` and says, one line each, only the boxes where
+  something happened: files new, changed or gone in the folders it reads
+  (by size and time, never a file's words), what waits on your seal there,
+  dates in the next two weeks and lines marked to do, and how long since
+  its stack ran. **I've looked** keeps where things stand, in `since.json`
+  beside your record, so next time says only what came after. Nothing is
+  written in any box, and no model is asked; a model's door has no verb
+  for it (`since`, `since_seen` are the person's). The boxes are read side
+  by side, and a box's reports are read again only when its files changed
+  or a day has passed (`since-reports.json`): on eight real boxes, 26.5 s
+  before, 11.9 s the first look of a day, 0.5 s after.
 - **A narrator's words kept from models stay kept** (2026-12-05). A grant
   in Willow's consent-register may keep a narrator's words from the cloud
   or from every model (`--not-to`); osier keeps which of a box's files

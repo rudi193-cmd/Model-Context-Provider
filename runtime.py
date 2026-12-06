@@ -28,8 +28,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -4651,6 +4653,199 @@ def box_said(b: Path) -> dict:
             "waits": waits}  # fmt: skip
 
 
+# ── since you last looked: the desk over every box the person listed ────────
+#: where the last look is kept: beside the person's record, never in a box,
+#: so watching a box writes nothing to it (Willow's what-changed would put a
+#: row on each box's record every time it was asked)
+SINCE_AT = "since.json"
+#: the reports the desk reads of each box, by code: dates coming up, and
+#: what the person marked to do
+SINCE_REPORTS = ("coming-up", "todo")
+#: lines of each report kept for the card; the rest is counted
+SINCE_LINES = 3
+
+
+def paths_listed(lst: Path) -> list[Path]:
+    """The files a list names (gather --point's, one path a line, # a note),
+    each where it is kept; a path written relative is from the list's own
+    folder. An unreadable list names nothing."""
+    try:
+        lines = lst.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    out = []
+    for ln in lines:
+        ln = ln.split("#", 1)[0].strip()
+        if ln:
+            p = Path(os.path.expanduser(ln))
+            out.append(p if p.is_absolute() else lst.parent / p)
+    return out
+
+
+def pile_print(b: Path) -> tuple[dict, bool]:
+    """Each file a box reads, by its folder's name and its path there, as
+    its size and when it was last changed: enough to say new, changed or
+    gone, read from the folders' listings alone, never a file's words. At
+    most BOX_FILES_MOST files; whether there were more."""
+    try:
+        made = json.loads((b / "kernel.json").read_text())
+    except (OSError, ValueError):
+        made = {}
+    reads = dict(made.get("sources") or {}) if isinstance(made, dict) else {}
+    if not reads and isinstance(made, dict) and made.get("pile"):
+        reads = {"pile": made["pile"]}
+    out: dict = {}
+    for name, folder in sorted(reads.items()):
+        if str(folder).startswith("@"):  # a list of files, kept where they are
+            for p in sorted(paths_listed(Path(str(folder)[1:]))):
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                out[f"{name}/{p.as_posix()}"] = [st.st_size, st.st_mtime_ns]
+                if len(out) >= BOX_FILES_MOST:
+                    return out, True
+            continue
+        root = Path(str(folder))
+        for at, dirs, names in os.walk(root):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            for n in sorted(names):
+                if n.startswith("."):
+                    continue
+                p = Path(at) / n
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                out[f"{name}/{p.relative_to(root).as_posix()}"] = [
+                    st.st_size,
+                    st.st_mtime_ns,
+                ]
+                if len(out) >= BOX_FILES_MOST:
+                    return out, True
+    return out, False
+
+
+def report_lines(b: Path, name: str) -> list[str]:
+    """One of Willow's reports of a box, as its lines (file and line, then
+    what it found), leaving out what the person leaves out of every report
+    there. Read only: nothing is made beside the box."""
+    run = willow(REPORTS[name], "--box", str(b), "--json")
+    try:
+        doc = json.loads(run.stdout)
+    except ValueError:
+        return []
+    if not isinstance(doc, dict) or doc.get("state") != "populated":
+        return []
+    f = b.parent / (b.name + ".runtime") / "report-skip.txt"
+    skip = ([ln.strip().strip("/") for ln in f.read_text().splitlines()
+             if ln.strip() and not ln.lstrip().startswith("#")]
+            if f.is_file() else [])  # fmt: skip
+    return [f"{r['where']}  {r['what']}".strip()
+            for g in doc.get("groups", []) for r in g.get("rows", [])
+            if not is_left_out(r["where"], skip)]  # fmt: skip
+
+
+def stack_ran(b: Path) -> int | None:
+    """Days since a stack beside the box last made a run (its project's
+    runs/ folder), or None where it has none."""
+    runs = (b.parent if b.name == "box" else b) / "runs"
+    try:
+        newest = max(
+            (r.stat().st_mtime for r in runs.iterdir() if r.is_dir()), default=None
+        )
+    except OSError:
+        return None
+    return None if newest is None else int((time.time() - newest) // 86400)
+
+
+def since(box: Path) -> dict:
+    """The desk: each box the person listed, said only where something
+    happened since they last looked: files new, changed or gone in the
+    folders it reads; what waits on their seal there; what is dated in
+    the next two weeks or marked to do; and how long since its stack ran.
+    By code alone, read only: no model, nothing written in any box."""
+    listed = person_boxes(box)
+    if not listed:
+        return {"state": "empty", "boxes": []}
+    try:
+        seen = json.loads((state(box) / SINCE_AT).read_text())
+    except (OSError, ValueError):
+        seen = {}
+    with ThreadPoolExecutor(max_workers=min(SINCE_AT_ONCE, len(listed))) as pool:
+        rows = list(pool.map(lambda b: since_box(box, b, seen), listed))
+    return {"state": "listed", "boxes": rows, "looked": seen.get("at")}
+
+
+#: boxes read at once: each report is its own process, so they run side by side
+SINCE_AT_ONCE = 8
+#: each box's reports as last read, by a fingerprint of its files: kept
+#: beside the record, so a box nothing changed in is never read again
+SINCE_KEPT = "since-reports.json"
+SINCE_LOCK = threading.Lock()
+
+
+def reports_kept(box: Path, b: Path, now: dict) -> dict:
+    """A box's reports, read again only when its files changed since they
+    were last read (their sizes and times, as pile_print has them), or a
+    day has passed, since "the next two weeks" moves without them."""
+    mark = hashlib.sha256(json.dumps(now, sort_keys=True).encode()).hexdigest()
+    day = time.strftime("%Y-%m-%d")
+    f = state(box) / SINCE_KEPT
+    try:
+        kept = json.loads(f.read_text())
+    except (OSError, ValueError):
+        kept = {}
+    was = kept.get(str(b))
+    if isinstance(was, dict) and was.get("mark") == mark and was.get("day") == day:
+        return was["reports"]
+    reports = {n: report_lines(b, n) for n in SINCE_REPORTS}
+    with SINCE_LOCK:  # boxes are read at once: one writes the file at a time
+        try:
+            kept = json.loads(f.read_text())
+        except (OSError, ValueError):
+            kept = {}
+        kept[str(b)] = {"mark": mark, "day": day, "reports": reports}
+        f.write_text(json.dumps(kept, sort_keys=True))
+    return reports
+
+
+def since_box(box: Path, b: Path, seen: dict) -> dict:
+    """One listed box, as the desk says it."""
+    said = box_said(b)
+    now, more = pile_print(b)
+    was = (seen.get("boxes") or {}).get(str(b))
+    if isinstance(was, dict):
+        before = was.get("files") or {}
+        new = sorted(set(now) - set(before))
+        gone = sorted(set(before) - set(now))
+        edited = sorted(k for k in set(now) & set(before) if now[k] != before[k])
+    else:
+        new = gone = edited = None  # not looked at yet
+    reports = reports_kept(box, b, now)
+    moved = bool(new or gone or edited)
+    return {
+        "box": str(b), "name": box_name(b), "first": was is None,
+        "new": len(new or []), "edited": len(edited or []), "gone": len(gone or []),
+        "files": len(now), "more": more, "waits": said["waits"],
+        **{n.replace("-", "_"): {"count": len(lines), "lines": lines[:SINCE_LINES]}
+           for n, lines in reports.items()},
+        "ran": stack_ran(b),
+        "news": moved or bool(said["waits"]) or bool(reports["coming-up"]),
+    }  # fmt: skip
+
+
+def since_seen(box: Path) -> dict:
+    """The person has looked: each listed box's files as they are now, kept
+    beside the record, so the desk next says only what came after."""
+    boxes = {str(b): {"files": pile_print(b)[0]} for b in person_boxes(box)}
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    (state(box) / SINCE_AT).write_text(
+        json.dumps({"at": at, "boxes": boxes}, sort_keys=True)
+    )
+    return {"state": "seen", "boxes": len(boxes), "at": at}
+
+
 #: how many places one question is asked beside each other in, at most
 BESIDE_MOST = 4
 #: the person's own record, among the places asked beside each other
@@ -6585,6 +6780,10 @@ VERBS = {
         "desk_ask": lambda box, arg, **kw: desk_ask(box, arg),
         # the boxes they set up to work from, as they listed them
         "boxes": lambda box, arg, **kw: boxes_listed(box),
+        # what happened in each of those boxes since they last looked, and
+        # their word that they have looked; never a model's
+        "since": lambda box, arg, **kw: since(box),
+        "since_seen": lambda box, arg, **kw: since_seen(box),
         # one question asked of several of their places beside each other
         "beside": lambda box, arg, **kw: beside(box, arg),
         # sharing with another person: the identity, whom to send to, and

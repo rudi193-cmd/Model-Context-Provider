@@ -135,6 +135,7 @@ model-context-provider/
 │   ├── test_share.py                       sharing with another person, and a job that travels
 │   ├── test_shared.py                      the sent log as a person reads it
 │   ├── test_shelf.py                       the shelf: what a session makes for its project
+│   ├── test_since.py                       since you last looked: each listed box, said only where something happened
 │   ├── test_skill.py                       a skill, given only while it reads as it did when named
 │   ├── test_stale.py                       a sealed scope leaves whole or not at all
 │   ├── test_status.py                      how things stand, in one look
