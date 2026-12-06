@@ -388,6 +388,7 @@ gets back. They hold nothing of yours:
 |---|---|
 | `plate` | "What's on my plate": asks for `todo` and `coming-up`, says what each holds if it was given, that it waits on your seal if it wasn't, and never guesses at one it wasn't given |
 | `ask` (a question) | the question's whole path: the sealed page and one cited sentence, or a page proposed for your seal, or that your files hold nothing |
+| `write_up` | a page of what this session did, for you to read: its own work only (what it changed, found, left for you, and did not do), grouped and ranked, each item naming where the whole of it is, put on this project's shelf as a `.md`; it reads none of your files, so it asks for no grant, and your seal page's Home tells you it is there |
 | `question_me` (what about) | being questioned, not answered: three questions over a page you sealed, one at a time, each naming the passage it came from; or a page proposed for your seal |
 | `wrap_up` | what this session found, written up and put on this project's shelf |
 

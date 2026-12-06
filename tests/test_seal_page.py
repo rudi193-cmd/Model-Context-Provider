@@ -972,3 +972,175 @@ def test_a_passage_says_which_of_your_words_it_doesnt_hold(box):
         ]
     ]
     assert not list(runtime.state(box).glob("bite.*.json"))  # handed over, then gone
+
+
+# What an assistant wrote up, read as a page on the shelf and told on Home.
+HOSTILE = (
+    "# Tonight <script>alert(1)</script>\n\n"
+    "- <img src=x onerror=alert(2)> and **<b onclick=alert(3)>bold</b>**\n"
+    "- `<script>alert(4)</script>` and [a link](javascript:alert(5))\n"
+    "1. javascript:alert(6)\n\n"
+    "## Then *</h2><script>x</script>*\n"
+    "```\n<script>alert(7)</script> **not bold**\n```\n"
+)
+
+
+def shelve(box, folder, name, text, session="s1"):
+    folder.mkdir(exist_ok=True)
+    sent = {
+        "hook_event_name": "SessionStart",
+        "session_id": session,
+        "cwd": str(folder),
+    }
+    runtime.note_session(box, sent)
+    got = runtime.call(box, "shelf_add", {"name": name, "text": text}, door="mcp",
+                       where=str(folder))  # fmt: skip
+    assert got["state"] == "shelved", got
+    return got["name"]
+
+
+def test_an_assistants_words_are_read_as_a_page_and_never_as_markup():
+    out = seal_page.as_page(HOSTILE)
+    assert "<script" not in out and "<img" not in out and "<b " not in out
+    assert "onerror=alert" not in out.replace("&lt;img src=x onerror=alert(2)&gt;", "")
+    for escaped in ("&lt;script&gt;alert(1)&lt;/script&gt;",
+                    "&lt;img src=x onerror=alert(2)&gt;",
+                    "<strong>&lt;b onclick=alert(3)&gt;bold&lt;/b&gt;</strong>",
+                    "<code>&lt;script&gt;alert(4)&lt;/script&gt;</code>",
+                    "&lt;script&gt;alert(7)&lt;/script&gt; **not bold**"):  # fmt: skip
+        assert escaped in out
+    # nothing is ever a link, so a `javascript:` address is only characters
+    assert "<a " not in out and "href" not in out
+    assert (
+        "[a link](javascript:alert(5))" in out and "<li>javascript:alert(6)</li>" in out
+    )
+    assert out.startswith("<h2>Tonight &lt;script&gt;")
+    assert "<ol><li>javascript:alert(6)</li></ol>" in out
+    assert "<h3>Then *&lt;/h2&gt;&lt;script&gt;x&lt;/script&gt;*</h3>" in out
+    assert out.count("<pre>") == 1 and out.count("</pre>") == 1
+    # nothing a person typed has a tag but the ones made here
+    tags = set(re.findall(r"</?([a-z0-9]+)", out))
+    assert tags <= {"h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "code", "pre"}
+
+
+def test_plain_words_and_odd_markdown_still_read_fine():
+    assert seal_page.as_page("Just a line.\nAnd another.\n\nA second paragraph.") == (
+        "<p>Just a line.\nAnd another.</p><p>A second paragraph.</p>"
+    )
+    assert seal_page.as_page("#hashtag and ** unfinished and `open") == (
+        "<p>#hashtag and ** unfinished and `open</p>"
+    )
+    assert seal_page.as_page("") == ""
+    got = seal_page.as_page("```\nnever closed <b>")
+    assert got == "<pre>never closed &lt;b&gt;</pre>"
+    assert seal_page.as_page("- one\n- two\ntext after") == (
+        "<ul><li>one</li><li>two</li></ul><p>text after</p>"
+    )
+    # bold reaches across a code span; code itself is never read for bold
+    assert seal_page.as_page("**bold `code **x** ` here** end") == (
+        "<p><strong>bold <code>code **x** </code> here</strong> end</p>"
+    )
+    assert seal_page.as_page("a\x000\x00b `<i>`") == "<p>a0b <code>&lt;i&gt;</code></p>"
+
+
+def test_a_shelf_item_named_md_is_a_page_and_any_other_is_shown_as_it_is(
+    box, browser, tmp_path
+):
+    folder = tmp_path / "garden"
+    page = shelve(box, folder, "tonight.md", HOSTILE)
+    txt = shelve(box, folder, "notes.txt", "# not a heading\n<script>x</script>")
+    browser.open()
+    where = "/shelf?f=" + urllib.parse.quote(str(folder), safe="")
+    got, text = browser.ask("GET", f"{where}&name={page}")
+    assert got.status == 200
+    assert '<div class="said"><h2>Tonight &lt;script&gt;' in text
+    assert "<script>alert" not in text and "<img src=x" not in text
+    assert "It is its words, not your files." in text
+    got, text = browser.ask("GET", f"{where}&name={txt}")
+    assert "<pre># not a heading\n&lt;script&gt;x&lt;/script&gt;</pre>" in text
+    assert "<h2># not" not in text and 'class="said"' not in text
+    # served as /shelf always was: not without the page's own cookie
+    stranger = Browser(browser.server, browser.link.geturl())
+    got, _ = stranger.ask("GET", f"{where}&name={page}")
+    assert got.status == 403
+    assert "<script>" not in got.getheader("Content-Security-Policy", "")
+    csp = browser.ask("GET", f"{where}&name={page}")[0].getheader(
+        "Content-Security-Policy"
+    )
+    assert "script-src 'self'" in csp
+
+
+def test_home_tells_what_an_assistant_wrote_up_under_what_waits_on_you(
+    box, browser, tmp_path
+):
+    browser.open()
+    assert "What your assistant wrote up" not in browser.page()  # none: no card
+    garden, roof = tmp_path / "garden", tmp_path / "roof"
+    shelve(box, garden, "old.md", "# Old note\n\nx", session="sess-old-111111")
+    shelve(box, garden, "week.md", "# The **week** <i>in</i> the garden\n\n- done\n",
+           session="abcdef0123456789")  # fmt: skip
+    shelve(box, garden, "data.json", '{"a": 1}')
+    shelve(box, roof, "plain.md", "No heading here, only words.\n")
+    shelve(box, tmp_path / "taxes", "list.txt", "not a page")
+    runtime.call(box, "read", FROST, door="mcp")
+    runtime.call(box, "propose", door="mcp")  # something waits on the person's seal
+    text = browser.page()
+    assert text.index('class="ring waits"') < text.index("What your assistant wrote up")
+    assert text.index('class="card needs"') < text.index("What your assistant wrote up")
+    card = text.split('<section class="card wrote">')[1].split("</section>")[0]
+    assert card.count("<li>") == 2  # a project's newest .md; taxes has none
+    assert "Your assistant wrote up <b>garden</b>: " in card
+    assert (
+        "The week &lt;i&gt;in&lt;/i&gt; the garden</a>" in card
+    )  # its first # line, escaped
+    assert "old.md" not in card and "data.json" not in card and "list.txt" not in card
+    assert "Your assistant wrote up <b>roof</b>: " in card and "plain.md" in card
+    assert (
+        "session abcdef01" in card
+        and "its words about its own work, not your files" in card
+    )
+    link = re.search(r'href="(/shelf\?[^"]+)"', card).group(1)
+    got, page = browser.ask("GET", html.unescape(link))
+    assert got.status == 200 and "<h2>" in page
+    assert "<i>in</i>" not in text
+
+
+def test_home_shows_a_few_write_ups_at_most_newest_first(box, browser, tmp_path):
+    for n in range(5):
+        shelve(box, tmp_path / f"p{n}", "w.md", f"# Page {n}\n")
+        card = runtime.shelf_card(*[c for _, c in [runtime.shelf_at(box, str(tmp_path / f"p{n}"))]], str(tmp_path / f"p{n}"))  # fmt: skip
+        card["items"]["w.md"]["ts"] = f"2026-12-0{n + 1}T10:00:00Z"
+        runtime.shelf_at(box, str(tmp_path / f"p{n}"))[1].write_text(json.dumps(card))
+    browser.open()
+    cardtext = (
+        browser.page().split('<section class="card wrote">')[1].split("</section>")[0]
+    )
+    names = re.findall(r"wrote up <b>(p\d)</b>", cardtext)
+    assert names == ["p4", "p3", "p2"]
+
+
+def test_a_new_write_up_changes_what_home_looks_again_for(box, browser, tmp_path):
+    browser.open()
+    _, first = browser.ask("GET", "/state")
+    shelve(box, tmp_path / "garden", "week.md", "# A week\n")
+    _, after = browser.ask("GET", "/state")
+    assert json.loads(after)["print"] != json.loads(first)["print"]
+    assert json.loads(after) == {
+        **json.loads(first),
+        "print": json.loads(after)["print"],
+    }
+
+
+def test_reading_a_write_up_decides_nothing_and_seals_nothing(box, browser, tmp_path):
+    shelve(box, tmp_path / "garden", "week.md", "# A week\n")
+    browser.open()
+    before = kinds(box)
+    browser.page()
+    browser.ask(
+        "GET",
+        "/shelf?f="
+        + urllib.parse.quote(str(tmp_path / "garden"), safe="")
+        + "&name=week.md",
+    )
+    assert "seal" not in kinds(box)[len(before) :]
+    assert not runtime.call(box, "waiting", door="page")["waiting"]

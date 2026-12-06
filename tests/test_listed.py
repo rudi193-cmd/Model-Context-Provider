@@ -124,7 +124,13 @@ def test_what_is_listed_is_not_a_tool(box, tmp_path):
 
 def test_the_prompts_tell_a_model_which_verbs_to_use_and_hold_nothing_else(box):
     listed = runtime.call(box, "prompts", door="mcp")["prompts"]
-    assert [p["name"] for p in listed] == ["plate", "ask", "wrap_up", "question_me"]
+    assert [p["name"] for p in listed] == [
+        "plate",
+        "ask",
+        "wrap_up",
+        "write_up",
+        "question_me",
+    ]
     assert listed[1]["arguments"][0]["name"] == "question"
     plate = runtime.call(box, "prompt", {"name": "plate"}, door="mcp")
     assert plate["state"] == "prompt"
@@ -167,7 +173,7 @@ def test_the_ask_prompt_carries_the_persons_question_or_asks_them_for_it(box):
 def test_each_prompt_says_in_its_menu_line_what_to_type_and_what_comes_back(box):
     said = {p["name"]: p["description"]
             for p in runtime.call(box, "prompts", door="mcp")["prompts"]}  # fmt: skip
-    for name in ("plate", "wrap_up"):
+    for name in ("plate", "wrap_up", "write_up"):
         assert "nothing to type after it" in said[name]
     assert "type your question when asked" in said["ask"]
     for line in said.values():
@@ -200,6 +206,7 @@ def test_over_the_wire_lists_reads_and_prompts(box, tmp_path):
         "plate",
         "ask",
         "wrap_up",
+        "write_up",
         "question_me",
     ]
     (said,) = got["result"]["messages"]
