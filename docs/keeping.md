@@ -94,6 +94,10 @@ shelf:
 - **Yours to read.** `{"shelves": true}` on your door lists every
   project's shelf; `{"shelf_read": {"project": "FOLDER", "name": "NAME"}}` reads
   one thing.
+- **A page to read.** A thing named `.md` is read on the
+  [seal page](seal-page.md) as a page, and the newest one of each project is
+  told on Home. `write_up`, a prompt in your assistant's menu, asks a session
+  for a page of its own work, in plain words.
 
 A model reaches only the shelf of the folder its door was started in. That
 is the folder the client says, not a lock: a program running as you can

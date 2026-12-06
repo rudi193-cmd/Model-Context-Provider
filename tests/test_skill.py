@@ -314,3 +314,23 @@ def test_naming_the_file_alone_is_still_a_skill_of_one_file(box, folder, skill):
     assert asked(box)["page"] == WORDS.rstrip()
     got = runtime.call(box, "skill", {"name": "tidy", "file": "notes.txt"}, door="mcp")
     assert got["code"] == "no_skill"
+
+
+def test_the_write_up_prompt_asks_for_a_page_of_the_sessions_own_work(box):
+    got = runtime.call(box, "prompt", {"name": "write_up"}, door="mcp")
+    assert got["state"] == "prompt"
+    text = got["text"]
+    assert "the shelf tool, action add" in text and "ends in .md" in text
+    for asked in (
+        "what you did",
+        "what you found",
+        "what waits",
+        "did not do",
+        "where the whole",
+    ):
+        assert asked in text
+    # it holds only the session's own work, so it asks for no grant and reads no page
+    assert "needs no grant" in text and "do not use the context tool" in text
+    assert "seal tool" not in text and "grant tool" not in text
+    assert runtime.PROMPTS["write_up"]["family"] == "shelf"
+    assert runtime.PROMPTS["write_up"]["arguments"] == []

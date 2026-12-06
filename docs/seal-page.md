@@ -35,6 +35,14 @@ and prints the line to start the page on them.
   calm and green when nothing does ("Nothing needs you."), full and
   catkin-coloured with the count when something waits ("1 thing needs
   you."). Under it, each thing that waits, as a card with its buttons.
+- **What your assistant wrote up**, under what waits on you and never
+  above it: when a session has put a page on its project's shelf (a name
+  ending in `.md`; `shelf add`, no seal), one line a project, newest first,
+  three at most: "Your assistant wrote up garden: *its first `# ` line, or
+  the page's name*", when, which session, and the way in. It says whose
+  words they are (the assistant's, about its own work, not your files) and
+  is not on the page at all while there is none. The `write_up` prompt, in
+  your assistant's menu, is how you ask for one in plain words.
 - **Who can read your files now**: each assistant session you let in, by
   its project folder and since when, with **Stop**. Stop is the runtime's
   `stop` on that session's grant: it can't read your files any more, a
@@ -101,7 +109,12 @@ with Allow; **To do here**, where you add something for your assistant to
 do (it waits for your Allow; then a session working in that project can
 take it up) and drop what is no longer wanted, with no key; and **From
 your assistant**, what a session left on the project's shelf, each thing
-shown as its words and never as your files. `Esc` or "Back to the room"
+shown as its words and never as your files. A thing named `.md` is read as
+a page (`# ` and `## ` lines as headings, `- ` and `1. ` lines as lists,
+`**bold**` and `` `code` `` as themselves, a blank line between paragraphs);
+anything else is shown as it is. Every character an assistant wrote is
+escaped before any of that is made, so its words are never markup of their
+own, and nothing on a shelf is ever made into a link. `Esc` or "Back to the room"
 returns. Without the page's script, the same room is `/project?f=FOLDER`.
 
 **Coming up, and to do** sits in the room by itself: the dates in your

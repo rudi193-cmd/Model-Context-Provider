@@ -1885,7 +1885,7 @@ PLAIN = {
     "no_resource": ("That isn't something this door lists.",
                     "It lists the reports (todo, coming-up, on-this-day, people, ref-check, pii-audit, secrets-audit, minutes), the page you last sealed, what is on this project's shelf, and the skills you named."),
     "no_prompt": ("That prompt can't be started.",
-                  "The prompts are plate (what's on your plate), ask (a question for your files), question_me (be questioned about your notes) and wrap_up (keep what a session found)."),
+                  "The prompts are plate (what's on your plate), ask (a question for your files), question_me (be questioned about your notes), wrap_up (keep what a session found) and write_up (a page of what this session did, for you to read)."),
     "no_skill": ("There's no skill by that name.",
                  "See the skills you named (provider skills), or name one: provider skill_add path=FILE."),
     "skill_refused": ("That file couldn't be named as a skill.",
@@ -7023,6 +7023,38 @@ PROMPTS = {
             "Then tell the person the "
             "name it was kept under.\n\n"
             "Put nothing on the shelf that came from a page the person sealed."
+        ),
+    },
+    "write_up": {
+        "family": "shelf",
+        "description": (
+            "A page of what this session did, for you to read. Just run it: nothing "
+            "to type after it. The assistant writes up its own work, grouped and "
+            "ranked, puts it on this project's shelf, and tells you where it shows "
+            "up on your seal page's Home."
+        ),
+        "arguments": [],
+        "text": (
+            "Write a page for the person to read about what you did in this session, "
+            "and put it on this project's shelf.\n\n"
+            "Write about your own work only: the commits you made, what you changed, "
+            "what you found, what now waits on the person, and what you did not do. "
+            "Do not quote or summarise the contents of the person's files, and do not "
+            "use the context tool or any page they sealed; this needs no grant, because "
+            "it holds only what you did.\n\n"
+            "Make it a page, in markdown. Start with a line `# ` that names the "
+            "session's work in a few words. Group what you did by what it means, not "
+            "by when, each group under a `## ` heading, the one that matters most "
+            "first and the least last. Under each, one line a thing, as a sentence a "
+            "person can read, starting `- `. Each thing names where the whole of it "
+            "is (a commit, a branch, a pull request, a file or a folder), so the page "
+            "points at the work and does not stand in for it. End with two groups: "
+            "what waits on the person, and what you never did on purpose or could not "
+            "do.\n\n"
+            "Hand it in with the shelf tool, action add, under a short name that "
+            "ends in .md. Then tell the person the name it was kept under, and that "
+            "it shows on the Home page of their seal page, as your words and not "
+            "their files."
         ),
     },
     "question_me": {
