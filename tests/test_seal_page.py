@@ -1036,10 +1036,11 @@ def test_plain_words_and_odd_markdown_still_read_fine():
     assert seal_page.as_page("- one\n- two\ntext after") == (
         "<ul><li>one</li><li>two</li></ul><p>text after</p>"
     )
-    # code is never read for bold, and a span that opens and never ends is its characters
-    assert seal_page.as_page("**bold `code **x** `** end") == (
-        "<p>**bold <code>code **x** </code>** end</p>"
+    # bold reaches across a code span; code itself is never read for bold
+    assert seal_page.as_page("**bold `code **x** ` here** end") == (
+        "<p><strong>bold <code>code **x** </code> here</strong> end</p>"
     )
+    assert seal_page.as_page("a\x000\x00b `<i>`") == "<p>a0b <code>&lt;i&gt;</code></p>"
 
 
 def test_a_shelf_item_named_md_is_a_page_and_any_other_is_shown_as_it_is(

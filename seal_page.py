@@ -2739,16 +2739,18 @@ _LIST = re.compile(r"^(?:[-*] |\d{1,3}[.)] )")
 
 def inline(raw: str) -> str:
     """One line's words, every character escaped first; then `code` and
-    **bold** become tags. What a span holds was escaped already, so it can
-    only ever be text; and code is not read for bold."""
-    out, last = [], 0
-    text = esc(raw)
-    for m in _CODE.finditer(text):
-        out.append(_BOLD.sub(r"<strong>\1</strong>", text[last : m.start()]))
-        out.append(f"<code>{m.group(1)}</code>")
-        last = m.end()
-    out.append(_BOLD.sub(r"<strong>\1</strong>", text[last:]))
-    return "".join(out)
+    **bold** become tags, bold reaching across a code span. What a span
+    holds was escaped already, so it can only ever be text; and code is not
+    read for bold."""
+    spans: list[str] = []
+
+    def keep(m: re.Match) -> str:
+        spans.append(f"<code>{m.group(1)}</code>")
+        return f"\x00{len(spans) - 1}\x00"
+
+    text = _CODE.sub(keep, esc(raw.replace("\x00", "")))
+    text = _BOLD.sub(r"<strong>\1</strong>", text)
+    return re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], text)
 
 
 def as_page(text: str) -> str:
