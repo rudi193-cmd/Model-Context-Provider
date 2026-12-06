@@ -12,6 +12,13 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   model's sentence was said of from what was kept beside the box when its
   page was proposed, and from a bite row's own `where` on a record made
   before.
+- **A box laid inside the folder it reads is refused** (2026-12-06). The
+  kernel serves every file under a folder a box reads as the person's own
+  passage, so the runtime's folder (`BOX.runtime/`) inside one would give a
+  model's own notes back cited as theirs. Every door's call, and `set_up.py`,
+  now refuse a box (or its runtime folder) inside its pile or any source,
+  say why, and say to lay the box beside the folder. A box under a hidden
+  folder (`~/notes/.willow/box`) is skipped by the kernel's walk and works.
 - **A narrator's words kept from models stay kept** (2026-12-05). A grant
   in Willow's consent-register may keep a narrator's words from the cloud
   or from every model (`--not-to`); osier keeps which of a box's files

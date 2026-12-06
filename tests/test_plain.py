@@ -332,6 +332,11 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         (usb / "anchors").mkdir()
         runtime.anchor_file(box).write_text('{"pub": "00"}')
         return runtime.call(box, "read", FROST, door="pipe")
+    if code == "runtime_in_reach":
+        inside = usb / "pile" / "box"  # a box laid in the folder it reads
+        inside.mkdir(parents=True)
+        (inside / "kernel.json").write_text(json.dumps({"pile": str(usb / "pile")}))
+        return runtime.call(inside, "read", FROST, door="pipe")
     if code == "willow_unpinned":
         monkeypatch.setattr(runtime, "PIN", usb / "no-pin.json")
         return runtime.call(box, "read", FROST, door="pipe")
