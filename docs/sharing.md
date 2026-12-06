@@ -53,6 +53,13 @@ what a package proves and what it can't.
   osier last checked it, and that it may say otherwise when the registry
   has grown since; one that didn't hold names no one. The Provider only
   reads the file: the check is osier's.
+- **Words a narrator keeps from models.** Where osier brought a
+  narrator's words into your box, their grant may keep them from the cloud
+  or from every model. osier keeps which files beside your record
+  (`held-from.json`), and the Provider, whatever assistant asks it, never
+  serves a passage from one: a bite says how many it kept
+  (`kept_from_models`). Your own page still shows them. A list that can't
+  be read keeps every narrator's file. The Provider only reads the file.
 - **Passing it on.** `{"share_forward": {"package": "package:...", "for":
   "Aurelie", "note": "Reviewed"}}` wraps a package that held in a layer of
   your own. `{"shares": true}` lists your key, whom you named, what was
