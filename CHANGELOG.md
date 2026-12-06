@@ -12,6 +12,16 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   model's sentence was said of from what was kept beside the box when its
   page was proposed, and from a bite row's own `where` on a record made
   before.
+- **What an assistant wrote up is read on Home.** A shelf item named `.md`
+  is shown on the seal page as a page (headings, lists, bold, code, every
+  character escaped first, no link ever made) instead of raw text, still
+  said to be the assistant's words and not your files. Home gains a card
+  under what waits on you, "Your assistant wrote up garden: *title*" with
+  when and which session, three projects at most, newest first, and no card
+  while there is none. A new prompt, `write_up`, asks a session in plain
+  words for a page of its own work, grouped and ranked, each item naming
+  where the whole of it is, put on the project's shelf; it reads none of
+  your files, so it needs no grant. No new verb, no seal, no new route.
 - **A box laid inside the folder it reads is refused** (2026-12-06). The
   kernel serves every file under a folder a box reads as the person's own
   passage, so the runtime's folder (`BOX.runtime/`) inside one would give a
