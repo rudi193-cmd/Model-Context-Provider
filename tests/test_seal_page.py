@@ -107,7 +107,7 @@ def test_the_link_opens_the_page_and_shows_the_page_that_would_leave(box, browse
     assert "```" not in text.split("<details")[0] and "## garden.md" not in text
     assert "MOT" not in text  # the scope's page, not the folder
     assert subject in text  # its name on the record, under "exactly what"
-    assert "Allow: share this page" in text and "Not now" in text and "Decline" in text
+    assert "Sign: share this page" in text and "Not now" in text and "Decline" in text
 
 
 def test_a_click_on_seal_is_the_kernels_own_seal(box, browser):
@@ -120,8 +120,8 @@ def test_a_click_on_seal_is_the_kernels_own_seal(box, browser):
     assert runtime.call(box, "waiting", door="pipe")["state"] == "empty"
     assert "late October" in runtime.call(box, "leave", door="mcp")["page"]
     text = browser.page()
-    assert "Allowed, and sealed with your key." in text and "Nothing needs you." in text
-    assert "Allowed, and sealed with your key." not in browser.page()  # said once
+    assert "Signed, and sealed with your key." in text and "Nothing needs you." in text
+    assert "Signed, and sealed with your key." not in browser.page()  # said once
 
 
 def test_a_click_on_decline_is_the_kernels_own_and_final(box, browser):
@@ -190,9 +190,9 @@ def test_not_now_is_kept_beside_the_record_and_never_on_it(box, browser):
     assert not (runtime.state(box) / "needs-you.txt").exists()
     text = browser.page()
     assert "Set aside: 1, still waiting" in text and "Bring back" in text
-    assert "Allow: share this page" not in text
+    assert "Sign: share this page" not in text
     browser.click("back", subject)
-    assert "Allow: share this page" in browser.page()
+    assert "Sign: share this page" in browser.page()
     assert runtime.call(box, "owed", door="pipe")["state"] == "waiting"
 
 
@@ -209,7 +209,7 @@ def test_a_session_and_a_sentence_are_each_said_as_what_they_are(box, browser):
     text = browser.page()
     assert "A model’s sentence" in text and "late October" in text
     assert "A session" in text and "these were my actions" in text
-    assert "Allow: these were my actions" in text
+    assert "Sign: these were my actions" in text
     # what would be sealed is laid out to be read, not JSON inside JSON
     assert "<th>What it was</th>" in text and "<td>proposal</td>" in text
     assert "Sealing writes it to" in text and "written/sessions/" in text
@@ -601,6 +601,43 @@ def test_the_kernels_counts_are_said_in_the_persons_words():
     assert seal_page.done_said({}) == ""
 
 
+def suggest(box, data, question=FROST):
+    """A suggestion written to notes/frost.md, citing what the question served,
+    proposed by the kernel's own command: its name on the record."""
+    served = json.loads(
+        runtime.willow("kernel.py", "bite", "--box", str(box), question).stdout
+    )
+    line = {"path": "notes/frost.md", "data": data, "claim": "When the frost comes",
+            "cites": [s["id"] for s in served["served"]]}  # fmt: skip
+    f = box.parent / "suggestion.jsonl"
+    f.write_text(json.dumps(line) + "\n")
+    got = runtime.willow("kernel.py", "propose", "--box", str(box), "--file", str(f))
+    return re.search(r"proposal:[0-9a-f]{64}", got.stdout).group(0)
+
+
+def test_a_suggestions_button_says_it_writes_and_then_that_it_replaces(box, browser):
+    """The button a person presses says what it does. A file they signed
+    before is replaced by the next, and the button says replaces, not writes:
+    the toy-store trial's correction read "Allowing writes it to
+    decisions/van.md", the same words as the decision it replaced."""
+    first = suggest(box, "The first frost comes in late October.")
+    browser.open()
+    text = browser.page()
+    assert "Sign: writes notes/frost.md" in text and "replaces" not in text
+    assert '<p class="says">Signing writes it to notes/frost.md.</p>' in text
+    browser.click("seal", first)
+    # asked again in other words: a question once sealed returns its answer
+    suggest(
+        box,
+        "The first frost comes in late October; the dahlias come up then.",
+        "when do the dahlias come up",
+    )
+    text = browser.page()
+    assert "Sign: replaces notes/frost.md" in text
+    assert "Signing replaces what you signed before at notes/frost.md." in text
+    assert "your record keeps the seal of what was there" in text
+
+
 def test_a_note_is_headed_as_a_note_to_keep(box, browser):
     got = runtime.call(box, "capture", "Ring the plumber about the boiler.", door="mcp")
     assert got["state"] == "waiting", got
@@ -714,9 +751,9 @@ def test_home_says_first_whether_anything_needs_you(box, browser):
     assert 'class="ring waits"><b>1</b>' in text
     assert "<h1>1 thing needs you.</h1>" in text
     assert '<p class="count">A page to share.</p>' in text  # the count once, above
-    assert '<p class="says">Allowing gives this page' in text  # said as the button
+    assert '<p class="says">Signing gives this page' in text  # said as the button
     assert '<p class="says">A seal' not in text
-    assert '<section class="card needs">' in text and "Allow: share this page" in text
+    assert '<section class="card needs">' in text and "Sign: share this page" in text
     assert "<script" not in own(text)
 
 
@@ -925,9 +962,12 @@ def test_a_project_is_a_room_to_work_in(box, browser):
         got.status == 303 and got.getheader("Location") == "/project?f=%2Fwork%2Fgarden"
     )
     text = html.unescape(browser.ask("GET", "/project?f=%2Fwork%2Fgarden")[1])
-    assert "Added. It waits for your Allow above" in text
-    assert "Sort the seed list by month" in text and "Allow: do this" in text
-    assert '<p class="says">1 waiting on your Allow; an assistant can read here' in text
+    assert "Added. It waits for your signature above" in text
+    assert "Sort the seed list by month" in text and "Sign: do this" in text
+    assert (
+        '<p class="says">1 waiting on your signature; an assistant can read here'
+        in text
+    )
     (t,) = runtime.call(box, "tasks", door="pipe")["tasks"]
     assert t["for"] == "/work/garden" and t["stands"] == "waiting on your seal"
     assert "seal" not in kinds(box)[-1:]  # waiting: nothing sealed for the person

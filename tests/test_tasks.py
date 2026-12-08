@@ -406,7 +406,7 @@ def test_the_seal_page_shows_a_task_as_its_own_kind_with_its_words(box, here):
     cards = {w["seal"]: w for w in runtime.waiting(box)["waiting"]}
     assert {seal_page.kind_of(w) for w in cards.values()} == {"task"}
     html = seal_page.card(box, "k", cards[mine["seal"]])
-    assert "A task to do" in html and "Allow: do this" in html
+    assert "A task to do" in html and "Sign: do this" in html
     assert "a model proposed" in html and "no tool, no file and no leave" in html
     assert "<b>model" not in html and "&lt;b&gt;model" in html  # escaped
     page = seal_page.card(box, "k", cards[theirs["seal"]])

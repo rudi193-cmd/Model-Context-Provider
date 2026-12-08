@@ -6,7 +6,7 @@ When a session asks to read from your files, this asks you there and then,
 in the system's own pinentry dialog (the one that asks for a passphrase,
 here asking only yes or no), with three answers:
 
-- **Allow for this session**: the kernel's own `seal`, proved with your key.
+- **Sign: let this session read**: the kernel's own `seal`, proved with your key.
 - **Decline**: the kernel's own `decline`, proved with your key, and final.
 - **Not now** (or closing it, or leaving it): nothing happens. It waits on
   your seal page as before.
@@ -59,7 +59,7 @@ def ask(program: str, title: str, words: str) -> str:
     isn't a clear yes or a clear no is hold."""
     said = "\n".join([
         f"SETTITLE {esc(title)}", f"SETDESC {esc(words)}",
-        "SETOK Allow for this session", "SETNOTOK Decline",
+        "SETOK Sign: let this session read", "SETNOTOK Decline",
         "SETCANCEL Not now", f"SETTIMEOUT {WAIT}", "CONFIRM", "BYE", "",
     ])  # fmt: skip
     try:

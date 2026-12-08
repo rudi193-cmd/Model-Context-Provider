@@ -51,8 +51,8 @@ here. Day to day there is one yes:
 
 **Asked where you are.** Put an empty file named `ask-here` beside your
 record and the question comes to you as a dialog on your desktop when a
-session first asks: the system's own pinentry, with "Allow for this
-session", "Decline" and "Not now". Not now, closing it, leaving it, or any
+session first asks: the system's own pinentry, with "Sign: let this
+session read", "Decline" and "Not now". Not now, closing it, leaving it, or any
 answer that isn't a clear yes or no changes nothing, and it waits on your
 seal page. That is `seal_prompt.py`: like the seal page it is no door, it
 asks about a session's grant and nothing else, and the seal is the

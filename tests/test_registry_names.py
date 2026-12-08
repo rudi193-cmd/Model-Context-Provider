@@ -56,6 +56,31 @@ def test_a_sender_the_person_never_named_is_named_by_the_registry(box, mine, wal
     assert f"Ines, by Acme's registry ({mine[0][:12]}…)" in said
 
 
+def test_a_party_outside_the_organisation_is_said_to_be(box, mine, walt):  # noqa: F811
+    """osier's registry binds a supplier or a bank `--outside`: said as its
+    `who` says it, so they read as who they are, never as staff."""
+    theirs = received(box, mine, walt)
+    kept(theirs, {mine[0]: {**row("Birchwood", 4), "outside": "  supplier "}})
+    got = model(theirs, "share_received")
+    (layer,) = got["packages"][0]["layers"]
+    assert (
+        layer["registered"]
+        == "Birchwood, outside (supplier), by Acme's registry (row 4)"
+    )
+    sent = pipe(box, "share_send", {"answers": mine[1], "for": "Walt", "note": "2"})
+    said = pipe(theirs, "share_receive", sent["file"])["said"]
+    assert (
+        f"Birchwood, outside (supplier), by Acme's registry ({mine[0][:12]}…)" in said
+    )
+    # a row without it says nothing of it, and an empty one is none
+    kept(theirs, {mine[0]: {**row("Birchwood", 4), "outside": " "}})
+    got = model(theirs, "share_received")
+    assert (
+        got["packages"][0]["layers"][0]["registered"]
+        == "Birchwood, by Acme's registry (row 4)"
+    )
+
+
 def test_a_name_the_person_gave_stands_beside_the_registrys(box, mine, walt):  # noqa: F811
     theirs = received(box, mine, walt)
     pipe(theirs, "share_person", {"name": "Ines O", "key": mine[0]})

@@ -11,6 +11,22 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   pinned at the same Willow commit, and `repin` refuses a pin missing an
   add-on a pinned one reaches, naming it to `--add`; a test holds the pin
   to it. osier's `willow_pin.py`, the same file, has the same change.
+- **A party outside the organisation is said to be** (2026-12-08). osier's
+  registry binds a supplier or a bank `--outside`, and its names file says
+  so; the runtime kept only name, row, ended, how and why, so a supplier's
+  package read as staff's. A layer's `registered` and the received line
+  now say "Birchwood, outside (supplier), by Acme's registry (row 4)", as
+  osier's `who` does.
+- **Sign, with what it does on the button** (2026-12-08). The person's yes
+  is "Sign" everywhere they press it, with what it does after the colon:
+  "Sign: share this page", "Sign: let this session read", "Sign: from now
+  on", and an answer's own file, "Sign: writes notes/frost.md". When that
+  file holds one they signed before, the button says "Sign: replaces
+  notes/frost.md" and the line above it says so: a toy-store trial's
+  correction read "Allowing writes it to decisions/van.md", the same words
+  as the false decision it replaced. Seal stays the kernel's word, for what
+  happens on the record; the desktop dialog's yes is "Sign: let this
+  session read".
 - **A decline can be sent back with a note** (2026-12-08). Every decline
   was final with no way to say why (osier's toy-store trial, finding 31).
   The seal page's Decline takes a note if the person likes: the decline is

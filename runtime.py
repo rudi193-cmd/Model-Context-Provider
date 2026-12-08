@@ -5815,11 +5815,19 @@ REGISTRY_NAMES = "registry-names.json"
 REGISTRY_ROW = ("name", "row", "ended", "how", "why")
 
 
+def outside(e: dict) -> str:
+    """ ", outside (supplier)" for a party outside the organisation, as osier's
+    registry binds one (`add --outside`), or nothing: said as osier's `who`
+    says it, so a supplier reads as who they are and not as staff."""
+    return f", outside ({e['outside']})" if e.get("outside") else ""
+
+
 def registry(box: Path) -> dict | None:
     """What osier's last check of the organisation's registry found, or None
     where there is none (no osier install, or a file that isn't the one
     osier writes): {"holds", "org", "rows", "keys": {key: {name, row,
-    ended, how, why}}, "why" when it doesn't hold, "behind" when the
+    ended, how, why, and outside for a party outside it}}, "why" when it
+    doesn't hold, "behind" when the
     registry has more rows now than were checked}."""
     try:
         doc = json.loads((state(box) / REGISTRY_NAMES).read_text())
@@ -5836,6 +5844,8 @@ def registry(box: Path) -> dict | None:
                 and (v.get("ended") is None or isinstance(v["ended"], int))):  # fmt: skip
             keys[k] = {f: v.get(f) for f in REGISTRY_ROW}
             keys[k]["name"] = " ".join(v["name"].split())[:64]
+            if isinstance(v.get("outside"), str) and v["outside"].strip():
+                keys[k]["outside"] = " ".join(v["outside"].split())[:64]
     out = {"holds": doc["holds"], "org": " ".join(str(doc.get("org", "")).split())[:64],
            "rows": doc["rows"], "keys": keys}  # fmt: skip
     if not doc["holds"]:
@@ -5882,7 +5892,7 @@ def registered(reg: dict, layer: dict) -> str:
     if len(names) > 1:
         return f"not one person: its keys are registered to {' and '.join(names)} in {whose}"
     k, e = found[-1]
-    said = f"{e['name']}, by {whose} (row {e['row']}"
+    said = f"{e['name']}{outside(e)}, by {whose} (row {e['row']}"
     said += ")" if k == key else ", by a signed rotation from that key)"
     if e["ended"] is not None:
         said += f"; but {e['how'] or 'ended'} at row {e['ended']}: {e['why']}"
@@ -5901,7 +5911,7 @@ def share_named(box: Path, text: str) -> str:
     for k, e in (reg or {"keys": {}})["keys"].items():
         if k[:12] not in names:
             whose = f"{reg['org']}'s registry" if reg["org"] else "the registry"
-            names[k[:12]] = f"{e['name']}, by {whose}" + (
+            names[k[:12]] = f"{e['name']}{outside(e)}, by {whose}" + (
                 f", {e['how'] or 'ended'} at row {e['ended']}" if e["ended"] is not None else ""
             )  # fmt: skip
     return re.sub(

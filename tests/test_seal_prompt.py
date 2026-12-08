@@ -76,7 +76,7 @@ def test_a_yes_seals_the_grant_and_the_session_is_answered(box, tmp_path):
     assert context(box)["state"] == "left"
     said = (tmp_path / "asked.txt").read_text()
     assert "SETDESC An assistant session working in%0A/work/a%0Aasks to read" in said
-    assert "SETOK Allow for this session" in said and "SETNOTOK Decline" in said
+    assert "SETOK Sign: let this session read" in said and "SETNOTOK Decline" in said
     assert "SETCANCEL Not now" in said and "GETPIN" not in said  # never a passphrase
     for word in ("frost", "October", "garden"):
         assert word not in said
