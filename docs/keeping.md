@@ -37,7 +37,7 @@ model may then be given the note.
 question of its own at `tasks/` in your record, by you (`task`) or by a model
 (`task_add`, for the folder it works in unless it names another). It waits
 like anything else, and the seal page shows it as "A task to do" with a button,
-"Allow: do this". Sealing grants a task nothing else: no tool, no file, no
+"Sign: do this". Sealing grants a task nothing else: no tool, no file, no
 leave. The guard door still holds every tool call, and what is done is
 still closed over for one seal. A session you let in
 ([One yes for a session](session.md)) adds a task for its own folder with no seal: it is that

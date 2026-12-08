@@ -189,7 +189,7 @@ repositories beside it")
   in the desktop dialog also where the key is in your own account, so a
   click alone never seals; a file dragged into the room; several files open
   side by side on the desk. The room, the projects as rooms of their own
-  (to do, the shelf, Allow and Stop), coming up, the ask box, the sizes, the
+  (to do, the shelf, Sign and Stop), coming up, the ask box, the sizes, the
   Workshop, the editor, the file browser and the desk are built
   ([seal-page.md](seal-page.md)).
 - **A model on the person's own rig, sealed**: the card, the exam, the path
