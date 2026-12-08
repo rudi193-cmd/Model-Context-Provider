@@ -149,6 +149,7 @@ def test_the_runtime_starts_it_only_where_the_person_turned_it_on(
 ):
     started = []
     monkeypatch.setattr(runtime, "launch", started.append)
+    monkeypatch.setattr(runtime, "ASK_HERE_WAIT", 0.0)  # no one clicks here
     subject = asked(box)
     assert started == []  # no ask-here beside the box: nothing is started
     (runtime.state(box) / "ask-here").write_text("")

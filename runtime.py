@@ -4551,12 +4551,25 @@ def box_key(box: Path, named) -> tuple[str, dict | None]:
     return BOX_KEY + str(b), None
 
 
-def grant_ask(box: Path, where, session, named=None) -> dict:
+def grant_ask(box: Path, where, session, named=None, wait: float = 0.0) -> dict:
     """Ask the person, once, to let this session read from their files while
     it works in this folder, or (named) from one of their own boxes. It is
     proposed through the kernel under a question of its own; sealed, every
     tool answers this session directly until the session ends or the person
-    stops it. Asking again says where it stands and proposes nothing twice."""
+    stops it. Asking again says where it stands and proposes nothing twice.
+
+    Where the person's dialog was just started (ask_here), the record is read
+    for up to WAIT seconds, so the reply says what they did with it: sealed
+    just now, declined, or still waiting. A grant the reply settles is one
+    the session has heard of, and isn't told of again at its next prompt."""
+    got = grant_sought(box, where, session, named, wait)
+    if got.get("state") in ("granted", "declined") and got.get("grant"):
+        grant_heard(box, got["grant"])
+    return got
+
+
+def grant_sought(box: Path, where, session, named, wait: float) -> dict:
+    """grant_ask, before what it says is marked as heard."""
     key, no = box_key(box, named)
     if no:
         return no
@@ -4574,6 +4587,8 @@ def grant_ask(box: Path, where, session, named=None) -> dict:
                           if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
             return {"state": "waiting", "seal": known[gid]["seal"], "grant": gid,
                     **({"offer": offer} if offer else {})}  # fmt: skip
+        if seals_settled(box).get(known[gid]["seal"]) == "decline":  # a no stays a no
+            return {"state": "declined", "grant": gid, "for": folder}
     sid = standing_for(box, folder)
     if sid:  # the person said yes from now on here: not asked again
         known[gid] = {"seal": standings_known(box)[sid]["seal"], "standing": sid,
@@ -4599,12 +4614,103 @@ def grant_ask(box: Path, where, session, named=None) -> dict:
     known[gid] = {"seal": subject, "for": folder, "session": session.strip(),
                   "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
     (state(box) / "grants.json").write_text(json.dumps(known, sort_keys=True))
-    if subject not in waiting_seals(box):  # sealed before, for this same session
+    # settled before, for this same session: from the record's own rows, so
+    # the person's dialog starts without waiting on the kernel's whole `out`
+    before = seals_settled(box).get(subject)
+    if before == "decline":  # a no stays a no
+        return {"state": "declined", "grant": gid, "for": folder}
+    if before == "seal":
         return {"state": "granted", "grant": gid, "for": folder}
+    shown = ask_here(box, subject)  # the person's dialog first, then the rest
     offer = standing_offer(box, folder)
-    ask_here(box, subject)
+    if shown and wait > 0:
+        got = grant_watched(box, subject, gid, folder, wait)
+        if got:
+            return got
     return {"state": "waiting", "seal": subject, "grant": gid,
             **({"offer": offer} if offer else {})}  # fmt: skip
+
+
+#: how long the grant tool reads the record after starting the person's
+#: dialog, and how often: long enough for them to click, short enough that a
+#: dialog left alone only says "waiting" a little late
+ASK_HERE_WAIT = 90.0
+ASK_HERE_EVERY = 0.25  # each read takes only what the record gained since
+
+
+def grant_watched(box: Path, subject: str, gid: str, folder: str, wait: float) -> dict | None:  # fmt: skip
+    """After the person's dialog was started: the kernel's record read, a few
+    times a second, for up to WAIT seconds, for their seal or decline of this
+    grant. Only the record's own rows are read: never the dialog program, its
+    answer or the helper's socket, and nothing is sealed here. None when
+    neither came in time."""
+    end = time.monotonic() + max(0.0, wait)
+    while True:
+        done = seals_settled(box).get(subject)
+        if done == "seal":
+            return {
+                "state": "granted",
+                "grant": gid,
+                "for": folder,
+                "sealed": "just now",
+            }
+        if done == "decline":
+            return {"state": "declined", "grant": gid, "for": folder}
+        left = end - time.monotonic()
+        if left <= 0:
+            return None
+        time.sleep(min(ASK_HERE_EVERY, left))
+
+
+def grant_heard(box: Path, gid: str) -> None:
+    """Mark a grant's outcome as one its session was told."""
+    f = state(box) / "grants-heard.json"
+    try:
+        heard = json.loads(f.read_text()) if f.exists() else []
+    except ValueError:
+        heard = []
+    heard = heard if isinstance(heard, list) else []
+    if gid not in heard:
+        f.write_text(json.dumps([*heard, gid]) + "\n")
+
+
+def grants_settled_said(box: Path, session) -> str:
+    """At a session's prompt: each of its own grants the person sealed or
+    declined since it last heard, said once, by the grant's id and the time,
+    never a box's name or anything of the files. Another session's grants
+    are never said."""
+    if not isinstance(session, str) or not session.strip():
+        return ""
+    f = state(box) / "grants-heard.json"
+    try:
+        heard = json.loads(f.read_text()) if f.exists() else []
+    except ValueError:
+        heard = []
+    heard = set(heard) if isinstance(heard, list) else set()
+    mine = [(gid, e) for gid, e in grants_known(box).items()
+            if e.get("session") == session.strip() and gid not in heard
+            and not e.get("ended") and not e.get("standing")]  # fmt: skip
+    if not mine:  # most prompts: nothing of this session's to say; no record read
+        return ""
+    when = settled_rows(box)
+    out = []
+    for gid, e in sorted(mine, key=lambda kv: kv[1].get("ts", "")):
+        if e.get("seal") not in when:
+            continue
+        kind, ts = when[e["seal"]]
+        what = (
+            "one of their boxes"
+            if str(e.get("for", "")).startswith(BOX_KEY)
+            else "this folder"
+        )
+        if kind == "seal":
+            out.append(f"Model Context Provider: the person sealed grant {gid} ({what}) at "
+                       f"{local_time(ts)}: this session is let in.")  # fmt: skip
+        else:
+            out.append(f"Model Context Provider: the person declined grant {gid} ({what}) "
+                       f"at {local_time(ts)}: nothing of it is let in.")  # fmt: skip
+        grant_heard(box, gid)
+    return "\n".join(out)
 
 
 # ── the person's boxes: what they set up to work from ───────────────────────
@@ -4887,7 +4993,9 @@ def ask_here(box: Path, subject: str) -> bool:
     start seal_prompt.py for this grant: a program of its own that asks them
     in a dialog on their desktop and carries out their click. The runtime
     only starts it, once, when the grant is first asked for; it never waits
-    on it, reads its answer or seals anything. Whether it was started."""
+    on the program, reads its answer or seals anything. What the grant tool
+    reads afterwards (grant_watched) is the kernel's record, where the
+    person's own key leaves a seal or a decline. Whether it was started."""
     if not (state(box) / "ask-here").exists():
         return False
     argv = [sys.executable, str(HERE / "seal_prompt.py"), "--box", str(box),
@@ -6570,6 +6678,8 @@ def event(box: Path, sent) -> dict:
     elif name == "UserPromptSubmit":
         owed_now = holds_changed(box, sent.get("session_id"))
         says += [owed_now] if owed_now else []
+        heard = grants_settled_said(box, sent.get("session_id"))
+        says += [heard] if heard else []
     if says:
         return {"state": "handed", "says": "\n".join(says)}
     return {"state": "empty"}
@@ -6759,6 +6869,7 @@ VERBS = {
                 kw.get("where"),
                 kw.get("session"),
                 arg.get("box") if isinstance(arg, dict) else None,
+                wait=ASK_HERE_WAIT,
             ),
         ),  # fmt: skip
         # a job in Kartikeya's sandbox over the folder, under that yes
@@ -7602,12 +7713,45 @@ def seals_settled(box: Path) -> dict[str, str]:
     """What the person has sealed or declined, by what it was for: seal or
     decline, from the record's own rows. Nothing is asked of the kernel and
     nothing written."""
-    done: dict[str, str] = {}
+    return {k: v[0] for k, v in settled_rows(box).items()}
+
+
+#: what the record's seal and decline rows said, per record file: its inode,
+#: how far it was read, the last bytes read, and {subject: (kind, ts)}. The
+#: record only grows, so a later read takes only what was added since; one
+#: replaced (another inode), cut shorter, or whose last bytes read differ is
+#: read again from the start.
+SETTLED: dict[str, tuple[int, int, bytes, dict]] = {}
+SETTLED_TAIL = 256
+
+
+def settled_rows(box: Path) -> dict[str, tuple[str, str]]:
+    """Each subject the person sealed or declined, with when: the record's
+    own rows, read from where the last read of this record stopped. Only
+    lines naming a seal or a decline are parsed."""
+    f = box / "record.jsonl"
     try:
-        lines = (box / "record.jsonl").read_text(encoding="utf-8").splitlines()
+        st = f.stat()
+        ino, start, tail, done = SETTLED.get(str(f), (st.st_ino, 0, b"", {}))
+        with f.open("rb") as fh:
+            back = len(tail)
+            if ino == st.st_ino and back <= start <= st.st_size:
+                fh.seek(start - back)
+                if fh.read(back) != tail:
+                    start, done = 0, {}
+            else:
+                start, done = 0, {}
+            fh.seek(start)
+            new = fh.read()
     except OSError:
+        return {}
+    end = new.rfind(b"\n") + 1  # a line still being written waits for the next read
+    if not end:
         return done
-    for line in lines:
+    done = dict(done)
+    for line in new[:end].decode("utf-8", "replace").splitlines():
+        if '"seal"' not in line and '"decline"' not in line:
+            continue
         try:
             row = json.loads(line)
         except ValueError:
@@ -7615,7 +7759,10 @@ def seals_settled(box: Path) -> dict[str, str]:
         if row.get("kind") in ("seal", "decline") and isinstance(
             row.get("subject"), str
         ):
-            done[row["subject"]] = row["kind"]
+            done[row["subject"]] = (row["kind"], str(row.get("ts", "")))
+    # the bytes just before where the next read starts
+    tail = ((tail if start else b"") + new[:end])[-SETTLED_TAIL:]
+    SETTLED[str(f)] = (st.st_ino, start + end, tail, done)
     return done
 
 
@@ -7835,6 +7982,15 @@ def ahead(got: dict, faces: str) -> dict:
         say = f"It waits on the person's seal: {waits_as(got)}."
         nxt = ("Tell the person: it is on their seal page (provider waiting lists "
                "it), where they seal or decline it. Nothing is done until they do.")  # fmt: skip
+        return {**got, "say": say, "next": nxt}
+    if state == "declined" and got.get("grant"):
+        say = "The person declined it on their seal page: nothing of it is let in."
+        nxt = ("Tell the person you saw their no. Don't ask again in this session "
+               "unless they ask you to.")  # fmt: skip
+        return {**got, "say": say, "next": nxt}
+    if state == "granted" and got.get("sealed"):
+        say = "The person sealed it just now: this session is let in."
+        nxt = "Go on: context and the other tools answer this session directly now."
         return {**got, "say": say, "next": nxt}
     if state == "struck":
         failed = [f"{k}: {v[len('failed: '):]}" for k, v in got.get("checks", {}).items()

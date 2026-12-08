@@ -33,9 +33,11 @@ Exit codes: 0 sealed or declined; 42 not now (it still waits); 2 refused
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import runtime
@@ -84,12 +86,25 @@ def ask(program: str, title: str, words: str) -> str:
 
 def grant_waiting(box: Path, subject: str) -> dict | None:
     """The session's grant that waits under this subject, or None: this
-    program asks about nothing else."""
-    got = runtime.call(box, "waiting", door="page")
-    for w in got.get("waiting", []):
-        if w.get("seal") == subject and str(w.get("path", "")).startswith("grants/"):
-            return w
-    return None
+    program asks about nothing else. Read before the dialog from the
+    proposal's own file and the record's seal and decline rows, the same
+    file the kernel's `out` reads it from, so the dialog doesn't wait on the
+    kernel reading the whole record; after the click, the kernel is asked
+    again whether it waits (seal_page.carried) before anything is sealed."""
+    if not seal_page.SUBJECT.fullmatch(subject) or not subject.startswith("proposal:"):
+        return None
+    f = box / "proposals" / f"{subject[len('proposal:') :]}.json"
+    try:
+        prop = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(prop, dict) or not str(prop.get("path", "")).startswith(
+        "grants/"
+    ):
+        return None
+    if subject in runtime.seals_settled(box):  # sealed or declined already
+        return None
+    return {"seal": subject, "path": prop["path"], "words": str(prop.get("data", ""))}
 
 
 def main(argv: list[str]) -> int:
@@ -113,6 +128,23 @@ def main(argv: list[str]) -> int:
         return 2
     words = str(w.get("words", ""))
     folder = next((ln[5:] for ln in words.splitlines() if ln.startswith("for: ")), "?")
+    # while the dialog is up, the kernel is asked what waits, once, and what
+    # it says is kept until the click is carried out: the check before the
+    # seal is the kernel's still, but the person doesn't wait on it after
+    # clicking. Nothing is sealed or decided by it.
+    runtime.OWED_FOR += 1
+    try:
+        ahead = threading.Thread(target=runtime.waiting, args=(box,), daemon=True)
+        ahead.start()
+        return carry_out(box, subject, program, folder, ahead)
+    finally:
+        runtime.OWED_FOR -= 1
+        if not runtime.OWED_FOR:
+            runtime.OWED.clear()
+
+
+def carry_out(box: Path, subject: str, program: str, folder: str, ahead) -> int:
+    """Ask, then carry out the click once the kernel's answer is in."""
     act = ask(
         program,
         "Model Context Provider",
@@ -122,6 +154,7 @@ def main(argv: list[str]) -> int:
         "prints, with names and numbers withheld. You can stop it at any time "
         "on your shared page.",
     )
+    ahead.join()
     if act == "hold":
         print("not now: it waits on your seal page")
         return 42
