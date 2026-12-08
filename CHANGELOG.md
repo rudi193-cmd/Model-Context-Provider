@@ -11,6 +11,23 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   pinned at the same Willow commit, and `repin` refuses a pin missing an
   add-on a pinned one reaches, naming it to `--add`; a test holds the pin
   to it. osier's `willow_pin.py`, the same file, has the same change.
+- **The grant says what you did in the dialog** (2026-12-07). Where the
+  desktop dialog is on (`ask-here`), the grant tool reads the kernel's
+  record for up to 90 seconds after starting it and answers "sealed just
+  now" or "declined", instead of "waiting" while you were still clicking.
+  A grant you settle after that is told to its own session once, at its
+  next prompt, by its id and the time, never a box's name or a file's
+  words. A declined grant asked again says declined rather than being
+  refused. Only the record is read: never the dialog, its answer or the
+  helper's socket, and nothing new seals.
+- **The dialog comes up sooner, and the seal lands sooner after the
+  click** (2026-12-07). The grant starts the dialog straight after
+  proposing, judging "settled before" from the record's own seal and
+  decline rows instead of the kernel's whole `out`; `seal_prompt.py` reads
+  the proposal's own file to word the dialog and asks the kernel what
+  waits while the dialog is on screen, so the click is carried out without
+  that wait. The record's seal and decline rows are read once and then
+  only what was added since.
 - **Willow with no file names on its record, and its box pinned**
   (2026-12-06). The pin moves to a Willow whose bite rows keep a marked
   place, never a file's name (Willow #424), and whose record pins the key
