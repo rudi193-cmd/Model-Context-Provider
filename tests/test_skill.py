@@ -201,7 +201,7 @@ def test_the_seal_page_still_shows_one_that_waits_from_before(box, tmp_path):
     before(box, "x", f, tmp_path)
     (w,) = runtime.waiting(box)["waiting"]
     html = seal_page.card(box, "tok", w)
-    assert "A skill to give a model" in html and "Allow: give this skill" in html
+    assert "A skill to give a model" in html and "Sign: give this skill" in html
     assert "read them as you would anything you let run" in html
     assert "<script>" not in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert runtime.what_waits(w, {}) == "a skill to give a model"
