@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **On Willow main again, and the Provider reads what `share` says now** (2026-12-08): the pin moves to Willow `ae127dc`, where #448, #449 and #450 merged. #450 made `share` print whether a package holds (`holds`, `holds, but not for you`, `does not hold: broken`) where it printed `good`, `not-for-you` and `broken`, and the Provider read the printed word: a package that held would have come in as `broken`, and none would have been kept as received. It reads both, and takes each back to the verdict the record keeps.
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
 - **The pin holds what its add-ons reach** (2026-12-08): `coming-up`

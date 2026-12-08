@@ -5921,6 +5921,23 @@ def share_named(box: Path, text: str) -> str:
     )  # fmt: skip
 
 
+#: what Willow's share prints for a package's verdict, as it said it before
+#: (good, not-for-you, broken) and as it says it now (whether the package
+#: holds), each taken back to the verdict the record keeps. The longer ones
+#: come first, so "holds, but not for you" is never read as "holds".
+SHARE_VERDICT = {
+    "good": "good",
+    "holds": "good",
+    "not-for-you": "not-for-you",
+    "holds, but not for you": "not-for-you",
+    "broken": "broken",
+    "does not hold: broken": "broken",
+}
+SHARE_SAID_RE = "|".join(
+    re.escape(w) for w in sorted(SHARE_VERDICT, key=len, reverse=True)
+)
+
+
 def share_receive(box: Path, arg) -> dict:
     """Take in a package someone sent: Willow's share checks every layer
     and writes a `received` row whatever it found. One that held and is for
@@ -5937,9 +5954,13 @@ def share_receive(box: Path, arg) -> dict:
                  "--package", str(p))  # fmt: skip
     if run.returncode not in (0, 42):
         return share_no((run.stderr or run.stdout).strip()[-300:])
-    first = re.match(r"(package:[0-9a-f]{64})  (good|not-for-you|broken)", run.stdout)
-    again = re.match(r"already received at row \d+: (\S+)", run.stdout)
-    verdict = first.group(2) if first else again.group(1) if again else "broken"
+    first = re.match(rf"(package:[0-9a-f]{{64}})  ({SHARE_SAID_RE})", run.stdout)
+    again = re.match(r"already received at row \d+: (.+)", run.stdout)
+    verdict = (
+        SHARE_VERDICT.get(first.group(2), "broken") if first
+        else SHARE_VERDICT.get(again.group(1).strip(), "broken") if again
+        else "broken"
+    )  # fmt: skip
     got = {"state": "received", "verdict": verdict,
            "said": share_named(box, run.stdout.strip())}  # fmt: skip
     # a correction: whom the package it replaces was passed on to, and what
@@ -5967,7 +5988,9 @@ def share_held(box: Path) -> list[tuple[str, dict]]:
     fingerprint of what it holds."""
     d = state(box) / "packages" / "in"
     log = willow(SHARE, "log", "--box", str(box)).stdout
-    good = set(re.findall(r"received  (package:[0-9a-f]{64}) from \S+  good", log))
+    good = set(re.findall(
+        r"received  (package:[0-9a-f]{64}) from \S+  (?:good|holds)(?=\s|$)", log
+    ))  # fmt: skip
     out = []
     for f in sorted(d.glob("*.json")) if d.is_dir() else []:
         run = willow(SHARE, "check", "--package", str(f))
