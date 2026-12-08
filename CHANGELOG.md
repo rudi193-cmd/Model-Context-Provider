@@ -27,6 +27,17 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   as the false decision it replaced. Seal stays the kernel's word, for what
   happens on the record; the desktop dialog's yes is "Sign: let this
   session read".
+- **A decline can be sent back with a note** (2026-12-08). Every decline
+  was final with no way to say why (osier's toy-store trial, finding 31).
+  The seal page's Decline takes a note if the person likes: the decline is
+  still the kernel's own, proved with their key and final, and the note is
+  kept beside the record (`sent_back.json`, the newest fifty), never on it.
+  The next reply to a model that hands something in (propose, answer,
+  draft, capture, task_add, share_propose) carries it once, withheld as
+  anything a model is given, and says the thing stays declined; the sent
+  log names it by its seal, never its words. A seal page offered in the
+  assistant says it with its outcome. No tool was added: the list of tools
+  is held under its size. `send_back` is the person's verb alone.
 - **The grant says what you did in the dialog** (2026-12-07). Where the
   desktop dialog is on (`ask-here`), the grant tool reads the kernel's
   record for up to 90 seconds after starting it and answers "sealed just

@@ -1886,10 +1886,15 @@ def folded(box: Path, items: list) -> list:
 
 
 def button(
-    token: str, act: str, subject: str, words: str, sure: str = "", at: str = "/"
-) -> str:
+    token: str, act: str, subject: str, words: str, sure: str = "", at: str = "/",
+    back: bool = False,
+) -> str:  # fmt: skip
     check = (f'<label><input type="checkbox" name="sure" value="yes" required> '
              f"{esc(sure)}</label>" if sure else "")  # fmt: skip
+    if back:  # a decline may say why, to whoever proposed it
+        check += (f'<label class="back">Send back with a note (if you like): what to '
+                  f'change<textarea name="note" rows="2" maxlength="{runtime.BACK_MOST}">'
+                  "</textarea></label>")  # fmt: skip
     return (
         '<form method="post" action="/act">'
         f'<input type="hidden" name="k" value="{esc(token)}">'
@@ -2256,7 +2261,13 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
         )  # fmt: skip
         + button(token, "later", subject, "Not now", at=at)
         + button(
-            token, "decline", subject, "Decline", "final: never offered again", at=at
+            token,
+            "decline",
+            subject,
+            "Decline",
+            "final: never offered again",
+            at=at,
+            back=True,
         )
         + "</div>"
     )
@@ -3724,7 +3735,18 @@ def handler(box: Path, secret: str):
                 said = ("Nothing was done: tick the box beside Decline to "
                         "say you mean it; a decline is final.", "refused")  # fmt: skip
             else:
-                said = note_of(decide(box, act, subject))
+                got = decide(box, act, subject)
+                said = note_of(got)
+                why = one.get("note", "").strip()
+                if act == "decline" and got.get("state") == "declined" and why:
+                    back = runtime.call(box, "send_back", {"seal": subject, "note": why},
+                                        door="page")  # fmt: skip
+                    said = (("Declined, with your key, and sent back with your note: "
+                             "the assistant that proposed it is given it when it asks "
+                             "what came back. It won't be offered again.", "")
+                            if back.get("state") == "sent_back"
+                            else (said[0] + " Your note wasn't sent: "
+                                  + back.get("say", back.get("why", "")), "refused"))  # fmt: skip
             if self.wants_json():  # said in place, where it was clicked
                 return self.json(200, {"said": said[0], "refused": bool(said[1])})
             Page.note = said
