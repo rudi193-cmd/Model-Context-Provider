@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The pin holds what its add-ons reach** (2026-12-08): `coming-up`
+  loads `renewals` by path, and the pin didn't name it, so its files
+  weren't held to their hashes, and a copy of the pinned files alone (a
+  bundle, as ratatosk's rat now makes) would have failed. `renewals` is
+  pinned at the same Willow commit, and `repin` refuses a pin missing an
+  add-on a pinned one reaches, naming it to `--add`; a test holds the pin
+  to it. osier's `willow_pin.py`, the same file, has the same change.
 - **A decline can be sent back with a note** (2026-12-08). Every decline
   was final with no way to say why (osier's toy-store trial, finding 31).
   The seal page's Decline takes a note if the person likes: the decline is

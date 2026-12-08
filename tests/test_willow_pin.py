@@ -133,6 +133,30 @@ def test_add_and_drop_name_an_add_on_where_it_lives(tmp_path):
     assert willow_pin.problems(root, pin) == []
 
 
+def test_no_pinned_add_on_reaches_one_the_pin_doesn_t_name():
+    """A copy of the pinned files alone is what a bundle carries: an add-on
+    that loads a sibling's code by path finds it there only if it's pinned."""
+    root, doc = willow_pin.source(), willow_pin.load()
+    tracked = willow_pin.git(root, "ls-tree", "-r", "--name-only", doc["commit"]).stdout.split()  # fmt: skip
+    assert willow_pin.reached(root, doc["commit"], list(doc["files"]), tracked) == []
+
+
+def test_repin_refuses_a_pin_missing_what_an_add_on_reaches(tmp_path):
+    root, pin = copy(tmp_path), a_pin(tmp_path)
+    for name, text in (("garden", 'P = Path(__file__).resolve().parents[1] / "shed"\n'),
+                       ("shed", "x = 1\n")):  # fmt: skip
+        d = root / "adapters" / "stdlib" / name
+        d.mkdir(parents=True)
+        (d / (name + ".py")).write_text(text)
+    commit(root)
+    code, said = willow_pin.repin(root, pin, add=["garden"])
+    assert code == 2 and "--add shed" in said
+    assert "adapters/stdlib/garden/garden.py reaches shed" in said
+    assert willow_pin.load(pin) == willow_pin.load(), "the pin is left as it was"
+    code, said = willow_pin.repin(root, pin, add=["garden", "shed"])
+    assert code == 0, said
+
+
 def test_repin_refuses_and_leaves_the_pin_as_it_was(tmp_path):
     root, pin = copy(tmp_path), a_pin(tmp_path)
     (tmp_path / "nowhere").mkdir()
