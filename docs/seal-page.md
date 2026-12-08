@@ -154,7 +154,7 @@ signs, and three buttons:
 | Button | What it does |
 |---|---|
 | **Allow** | your yes: the kernel's own `seal`, proved with your key. Each says what it allows ("Allow: share this page", "Allow for this session") |
-| **Decline** | the kernel's own `decline`, proved with your key, and final; it asks for a tick first |
+| **Decline** | the kernel's own `decline`, proved with your key, and final; it asks for a tick first. A note beside it (if you like) is sent back to whoever proposed it: kept beside your record, never on it, and given withheld, once, with the next thing a model hands in. It opens nothing again: a changed one is a new proposal |
 | **Not now** | nothing on your record and no key: it still waits, and you aren't told about it again until you bring it back |
 
 A second page, **What you've shared**, lists every page you were asked to

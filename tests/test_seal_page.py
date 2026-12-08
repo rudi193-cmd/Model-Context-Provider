@@ -51,10 +51,12 @@ class Browser:
         assert got.status == 200, text
         return text
 
-    def click(self, act, subject, k=None, origin="", sure=None, **headers):
+    def click(self, act, subject, k=None, origin="", sure=None, note=None, **headers):
         form = {"k": self.secret() if k is None else k, "act": act, "subject": subject}
         if sure:
             form["sure"] = sure
+        if note is not None:
+            form["note"] = note
         headers.setdefault("Origin", origin or f"http://127.0.0.1:{self.port}")
         return self.ask("POST", "/act", urllib.parse.urlencode(form),
                         Content_Type="application/x-www-form-urlencoded", **headers)  # fmt: skip
@@ -133,6 +135,47 @@ def test_a_click_on_decline_is_the_kernels_own_and_final(box, browser):
     assert runtime.call(box, "waiting", door="pipe")["state"] == "empty"
     run = runtime.willow("kernel.py", "seal", "--box", str(box), subject)
     assert run.returncode == 2 and "you declined" in run.stderr
+
+
+def test_a_decline_can_be_sent_back_with_a_note_and_stays_final(box, browser):
+    """Finding 31 of osier's toy-store trial: every decline was final, with no
+    way to say why. A decline may carry a note to whoever proposed it; it is
+    kept beside the record, the decline on it is the kernel's own, and the
+    model is given the note withheld, as anything it is given."""
+    subject = a_scope(box)
+    (runtime.state(box) / "names.txt").write_text("aoife\n")
+    browser.open()
+    text = browser.page()
+    assert 'name="note"' in text and "Send back with a note" in text
+    # a note is no decline: without the tick nothing is done, and nothing kept
+    browser.click("decline", subject, note="Ask Aoife about May")
+    assert "decline" not in kinds(box)
+    assert "sent_back" not in runtime.call(box, "propose", door="mcp")
+    browser.click(
+        "decline", subject, sure="yes", note="  Ask Aoife about May, not October. "
+    )
+    assert kinds(box).count("decline") == 1 and "seal" not in kinds(box)
+    assert "sent back with your note" in browser.page()
+    # the next thing the model hands in is answered with it, once
+    runtime.call(box, "read", FROST, door="mcp")
+    got = runtime.call(box, "propose", door="mcp")
+    (back,) = got["sent_back"]
+    assert back["seal"] == subject and "stays declined" in back["said"]
+    assert back["note"] == "Ask [withheld: name] about May, not October."
+    assert "Aoife" not in json.dumps(got)
+    assert "sent_back" not in runtime.call(box, "propose", door="mcp")
+    log = (runtime.state(box) / "sent.jsonl").read_text()
+    assert subject in log and "October" not in log  # by seal, never its words
+    # and still final: the kernel says so, and the note opens nothing again
+    run = runtime.willow("kernel.py", "seal", "--box", str(box), subject)
+    assert run.returncode == 2 and "you declined" in run.stderr
+    assert "Aoife" not in (box / "record.jsonl").read_text()
+    # only a decline already on the record can carry a note
+    other = "proposal:" + "0" * 64
+    got = runtime.call(box, "send_back", {"seal": other, "note": "x"}, door="pipe")
+    assert got["code"] == "not_declined"
+    assert "send_back" not in runtime.VERBS["model"]  # the person's alone
+    assert "sent_back" not in runtime.VERBS["model"]  # no tool: it comes back
 
 
 def test_not_now_is_kept_beside_the_record_and_never_on_it(box, browser):

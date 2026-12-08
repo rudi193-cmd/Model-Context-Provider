@@ -296,6 +296,8 @@ def sent(box: Path, door: str, verb: str, got: dict) -> dict:
         row["by"] = got["by"]
     if verb in ("grant", "context") and got.get("box"):  # which of their boxes
         row["box"] = got["box"]
+    if got.get("sent_back"):  # which notes were given, by seal: never their words
+        row["sent_back"] = [b["seal"] for b in got["sent_back"]]
     if got.get("report"):  # which report, by its name: never a line of it
         row["report"] = got["report"]
     if got.get("skill"):  # which skill, by its name: never a word of it
@@ -415,6 +417,80 @@ def later(box: Path, subject: str, back: bool = False) -> dict:
     kept = ({*set_aside(box)} & owes) - {subject} | (set() if back else {subject})
     (state(box) / "later.json").write_text(json.dumps(sorted(kept)))
     return {"state": "waiting" if back else "later", "seal": subject}
+
+
+#: what the person declined and sent back with a note, by its seal: kept
+#: beside the record and never on it. The kernel's decline is the answer,
+#: and final; the note only says why, to the assistant that asks
+SENT_BACK = "sent_back.json"
+BACK_MOST = 2000  # characters: a note to say why, never a piece of work
+BACK_KEPT = 50  # the newest kept; an older one is gone
+
+
+def sent_back_kept(box: Path) -> dict:
+    try:
+        got = json.loads((state(box) / SENT_BACK).read_text())
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def send_back(box: Path, arg) -> dict:
+    """A note on something the person declined, for whoever proposed it: what
+    to change before handing it in again. Only on a decline that is on the
+    record already, made with their key; the note adds nothing to it, opens
+    nothing again and is never offered for a seal. The proposal stays
+    declined; a new one, changed, is a new proposal."""
+    arg = arg if isinstance(arg, dict) else {}
+    subject, note = str(arg.get("seal", "")), str(arg.get("note", "")).strip()
+    if not note or len(note) > BACK_MOST:
+        return {"state": "refused", "code": "back_note",
+                "why": f"a note needs words, {BACK_MOST} characters at most"}  # fmt: skip
+    if seals_settled(box).get(subject) != "decline":
+        return {"state": "refused", "code": "not_declined",
+                "why": f"{subject} isn't something you declined"}  # fmt: skip
+    try:
+        prop = json.loads(
+            (
+                box / "proposals" / f"{subject.removeprefix('proposal:')}.json"
+            ).read_text()
+        )
+    except (OSError, ValueError):
+        prop = {}
+    prop = prop if isinstance(prop, dict) else {}
+    kept = sent_back_kept(box)
+    kept[subject] = {"note": note, "path": str(prop.get("path", "")),
+                     "claim": str(prop.get("claim", "")),
+                     "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
+    newest = sorted(kept, key=lambda k: kept[k]["since"])[-BACK_KEPT:]
+    (state(box) / SENT_BACK).write_text(json.dumps({k: kept[k] for k in newest}))
+    return {"state": "sent_back", "seal": subject}
+
+
+#: what a model hands in for the person's seal: a reply to one carries what
+#: they sent back since, so the note reaches whoever is proposing again
+HANDS_IN = ("propose", "answer", "draft", "capture", "task_add", "share_propose")
+
+
+def sent_back_due(box: Path) -> list[dict]:
+    """What the person declined and sent back with a note, not yet given to a
+    model: each once, by its seal, where it would have been written, and
+    their note, withheld as anything a model is given. Marked given here;
+    the note stays beside the record until fifty newer push it out."""
+    kept, done = sent_back_kept(box), seals_settled(box)
+    due = sorted((k for k, e in kept.items() if done.get(k) == "decline"
+                  and not e.get("given")), key=lambda k: kept[k].get("since", ""))  # fmt: skip
+    if not due:
+        return []
+    notes = withhold(box, [str(kept[k].get("note", "")) for k in due])
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for k in due:
+        kept[k]["given"] = now
+    (state(box) / SENT_BACK).write_text(json.dumps(kept))
+    return [{"seal": k, "path": kept[k].get("path", ""), "claim": kept[k].get("claim", ""),
+             "note": n, "said": "The person declined this and sent it back with "
+             "this note. It stays declined: change it and hand in a new one."}
+            for k, n in zip(due, notes)]  # fmt: skip
 
 
 BACKUP = "adapters/stdlib/backup/backup.py"
@@ -1872,6 +1948,10 @@ PLAIN = {
                     "See them with scopes: each shows the seal to name."),
     "not_pin": ("That file isn't a pin.",
                 "Point check at the file pin wrote."),
+    "back_note": ("A note sent back needs words, and no more than 2,000 characters, so nothing was sent back.",
+                  "Say in a line or two what to change; the decline itself is already on your record."),
+    "not_declined": ("Only something you declined can be sent back with a note, so nothing was sent back.",
+                     "Decline it first, on your seal page; the note goes with the decline, which is final."),
     "not_waiting": ("That isn't something waiting on you.",
                     "See what waits on you (provider waiting, or the seal page): each shows the seal to name."),
     "willow_unpinned": ("Your Willow isn't the one this was built on, so nothing was done.",
@@ -6703,6 +6783,7 @@ VERBS = {
         "preview": lambda box, arg, **kw: preview(box, arg),
         "later": lambda box, arg, **kw: later(box, str(arg)),
         "back": lambda box, arg, **kw: later(box, str(arg), back=True),
+        "send_back": lambda box, arg, **kw: send_back(box, arg),
         "waiting": lambda box, arg, **kw: waiting(box),
         "status": lambda box, arg, **kw: status(box),
         "promises": lambda box, arg, **kw: promises(),
@@ -7864,6 +7945,11 @@ def point_answered(box: Path, got: dict, action, door: str = "") -> dict:
     done = seals_settled(box).get(str(got.get("seal")))
     if done:
         out["settled"] = {"seal": "sealed", "decline": "declined"}[done]
+        back = (
+            sent_back_kept(box).get(str(got.get("seal"))) if done == "decline" else None
+        )
+        if back:  # the person said why: their note, withheld as a page is
+            out["sent_back"] = withhold(box, [str(back.get("note", ""))])[0]
     return out
 
 
@@ -7941,6 +8027,9 @@ def decided(
         or verb in ("leave", "context", "share_send", "share_forward")
         or (faces == "host" and got.get("says"))
     )
+    if faces == "model" and verb in HANDS_IN and got.get("state") != "refused":
+        back = sent_back_due(box)  # the person's note on what they declined
+        got = {**got, "sent_back": back} if back else got
     if got.get("state") != "refused" and reaches:
         sent(box, door or "unknown", verb, got)
     if faces == "model" and isinstance(got.get("page"), str) and "passages" not in got:
