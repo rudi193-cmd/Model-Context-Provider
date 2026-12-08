@@ -4,6 +4,13 @@
 
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The pin holds what its add-ons reach** (2026-12-08): `coming-up`
+  loads `renewals` by path, and the pin didn't name it, so its files
+  weren't held to their hashes, and a copy of the pinned files alone (a
+  bundle, as ratatosk's rat now makes) would have failed. `renewals` is
+  pinned at the same Willow commit, and `repin` refuses a pin missing an
+  add-on a pinned one reaches, naming it to `--add`; a test holds the pin
+  to it. osier's `willow_pin.py`, the same file, has the same change.
 - **A party outside the organisation is said to be** (2026-12-08). osier's
   registry binds a supplier or a bank `--outside`, and its names file says
   so; the runtime kept only name, row, ended, how and why, so a supplier's

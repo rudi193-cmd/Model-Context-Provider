@@ -44,6 +44,7 @@
     "privacy",
     "ref-check",
     "removed",
+    "renewals",
     "rss-out",
     "seals-waiting",
     "secrets-audit",
@@ -189,6 +190,8 @@
     "adapters/stdlib/indexed-bite/README.md": "bb3e43443cf834f94b08f8d27877d327be66ffa3a543a1b3788a17ce0dd77f93",
     "adapters/stdlib/indexed-bite/indexed_bite.py": "e78e8f0423bac8e78018a27ff028057ce47e5c2a50203438c46b7d1d41222a88",
     "adapters/stdlib/why-not/README.md": "b5ce0c9d15d39f0585bd2ad4089ae414e4db68b5259722c9af98485b82a8ddd3",
-    "adapters/stdlib/why-not/why_not.py": "dc79d51dfb611f52b651d344f0b8e0386204495daa54d86161ccd01f9478db4e"
+    "adapters/stdlib/why-not/why_not.py": "dc79d51dfb611f52b651d344f0b8e0386204495daa54d86161ccd01f9478db4e",
+    "adapters/stdlib/renewals/README.md": "88976553c28dc709c04e29e39d6ab5e08b1cf9f0b42a2976acc546e1cd965556",
+    "adapters/stdlib/renewals/renewals.py": "4fd21945da49ab9b44a6b2598a0efde2df208bed755ceb6e76f6151142a3acfe"
   }
 }
