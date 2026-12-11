@@ -104,7 +104,7 @@ model-context-provider/
 │   ├── test_hosts.py                       the hosts table, pointed at the MCP door
 │   ├── test_kept_from_models.py            a narrator's words a grant keeps from models, never served to one; their own page shows them
 │   ├── test_keep_up.py                     the pipe held while the door stops and starts again, each request owed answered
-│   ├── test_in_reach.py                    a box, or its runtime folder, inside a folder the box reads is refused; a hidden folder is fine
+│   ├── test_in_reach.py                    a box, or its runtime folder, inside a folder the box reads is refused, hidden or not
 │   ├── test_index.py                       a question answered from an index of the folder, kept current
 │   ├── test_ladder.py                      three yeses in a project offer one from now on; Stop ends it
 │   ├── test_launch.py                      a Willow command run as python would, its compiled code kept
