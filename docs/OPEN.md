@@ -201,6 +201,9 @@ repositories beside it")
   sections 1 and 2)
 - **The record append-only** (`chattr +a`). ([open-key.md](open-key.md),
   section 6)
+- **A button on the page to renew the keyholder's copy** when the helper
+  refuses as `stale`, through the system's password dialog.
+  ([open-key.md](open-key.md), section 5)
 
 ## Known, and not held
 
