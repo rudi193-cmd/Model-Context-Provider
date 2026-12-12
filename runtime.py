@@ -116,9 +116,10 @@ def in_reach(box: Path) -> str:
     kernel.json: only those two settings are read, never the key it names);
     else why not, in plain words. The kernel serves every file under such a
     folder as the person's own passage, so a model's note kept in the
-    runtime's folder would come back cited as theirs. Hidden folders (a name
-    beginning with a dot) are skipped by the kernel's walk, so a box under
-    one, like ~/notes/.willow/box, is fine."""
+    runtime's folder would come back cited as theirs. A box under a hidden
+    folder in it (~/notes/.willow/box) is refused too, as Willow's kernel
+    refuses it: the walk skipping a hidden folder today is no promise that
+    nothing kept there is ever read."""
     try:
         cfg = json.loads((box / "kernel.json").read_text())
     except (OSError, ValueError):
@@ -138,12 +139,9 @@ def in_reach(box: Path) -> str:
         folder = Path(n).expanduser().resolve()
         for what, at in mine.items():
             if at == folder or folder in at.parents:
-                rel = at.relative_to(folder)
-                if not any(part.startswith(".") for part in rel.parts):
-                    return (f"{what} ({at}) is inside {folder}, a folder this box reads, "
-                            "so the files kept there would be served as the person's own. "
-                            "Lay the box beside that folder, not in it, or under a hidden "
-                            "folder (one whose name begins with a dot)")  # fmt: skip
+                return (f"{what} ({at}) is inside {folder}, a folder this box reads, "
+                        "so the files kept there would be served as the person's own. "
+                        "Lay the box beside that folder, not in it")  # fmt: skip
     return ""
 
 
@@ -2048,7 +2046,7 @@ PLAIN = {
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
     "runtime_in_reach": ("The box, or the folder the runtime keeps beside it, is inside a folder the box reads, so nothing was done.",
-                         "Lay the box beside the folder it reads, not in it (or under a hidden folder, one whose name begins with a dot), then point the assistant at the new box."),
+                         "Lay the box beside the folder it reads, not in it, then point the assistant at the new box."),
     "key_changed": ("Your record names a different key from the one written down for it on this machine, so nothing was done.",
                     "Tell the person: someone or something has changed their record's settings. Run: python set_up.py --box {box} (it says what each names)."),
     "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",

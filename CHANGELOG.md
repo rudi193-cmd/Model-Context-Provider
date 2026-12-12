@@ -81,7 +81,9 @@ The first cut, built one piece at a time on 2026-11-17, each with its tests.
   model's own notes back cited as theirs. Every door's call, and `set_up.py`,
   now refuse a box (or its runtime folder) inside its pile or any source,
   say why, and say to lay the box beside the folder. A box under a hidden
-  folder (`~/notes/.willow/box`) is skipped by the kernel's walk and works.
+  folder there (`~/notes/.willow/box`) is refused too, as Willow's kernel
+  refuses it (willow-memory/Willow#443): the walk skipping a hidden folder
+  is no promise that what is kept there is never read.
 - **A narrator's words kept from models stay kept** (2026-12-05). A grant
   in Willow's consent-register may keep a narrator's words from the cloud
   or from every model (`--not-to`); osier keeps which of a box's files

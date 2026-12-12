@@ -57,21 +57,34 @@ def test_a_source_counts_as_much_as_the_pile(tmp_path):
     assert str(src.resolve()) in why and "beside" in why
 
 
-def test_beside_the_folder_or_under_a_hidden_one_works(tmp_path, monkeypatch):
+def test_beside_the_folder_works(tmp_path, monkeypatch):
     pile = tmp_path / "notes"
     pile.mkdir()
-    for box in (
-        laid(tmp_path / "box", pile=str(pile)),
-        laid(pile / ".willow" / "box", pile=str(pile)),
-        laid(pile / "a" / ".hidden" / "box", pile=str(pile)),
-    ):
-        assert runtime.in_reach(box) == "", box
-        d = runtime.state(box)
-        assert d == box.parent / (box.name + ".runtime") and d.is_dir()
+    box = laid(tmp_path / "box", pile=str(pile))
+    assert runtime.in_reach(box) == ""
+    d = runtime.state(box)
+    assert d == box.parent / (box.name + ".runtime") and d.is_dir()
     # the same folder named by a symlink is still the folder
     link = tmp_path / "link"
     link.symlink_to(pile)
     assert runtime.in_reach(laid(pile / "box2", pile=str(link)))
+
+
+def test_under_a_hidden_folder_in_the_pile_is_refused_as_the_kernel_refuses_it(
+    tmp_path,
+):
+    # the kernel's walk skips a hidden folder, but Willow's init and bite
+    # refuse a box inside a folder it reads all the same, hidden or not
+    pile = tmp_path / "notes"
+    for box in (
+        laid(pile / ".willow" / "box", pile=str(pile)),
+        laid(pile / "a" / ".hidden" / "box", pile=str(pile)),
+    ):
+        why = runtime.in_reach(box)
+        assert "inside" in why and why.endswith("beside that folder, not in it"), box
+        with pytest.raises(runtime.InReach):
+            runtime.state(box)
+        assert not (box.parent / (box.name + ".runtime")).exists()
 
 
 def test_a_record_that_cannot_be_read_is_left_to_the_checks_that_say_so(tmp_path):
