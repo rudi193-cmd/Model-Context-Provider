@@ -111,8 +111,18 @@ def test_a_thing_on_the_shelf_says_which_session_put_it_there(box, tmp_path):
     start = {"hook_event_name": "SessionStart", "session_id": "s7", "cwd": str(proj)}
     assert guard(box, start).returncode == 0
     put(box, proj)
-    (item,) = runtime.call(box, "shelf_list", door="mcp", where=str(proj))["items"]
-    assert item["session"] == "s7" and item["when"]
+    (item,) = runtime.call(
+        box, "shelf_list", door="mcp", where=str(proj), session="s7"
+    )["items"]
+    assert item["session"] == "this session" and item["when"]
+    # another session is told it was another, never the id (tests/test_forged_hook.py)
+    (item,) = runtime.call(
+        box, "shelf_list", door="mcp", where=str(proj), session="s8"
+    )["items"]
+    assert item["session"] == "another session"
+    # the person's own view keeps the id
+    (shelf,) = runtime.shelves(box)["shelves"]
+    assert shelf["items"][0]["session"] == "s7"
 
 
 def test_a_moment_the_person_names_goes_on_the_shelf_as_the_host_sent_it(box, tmp_path):

@@ -116,9 +116,10 @@ def in_reach(box: Path) -> str:
     kernel.json: only those two settings are read, never the key it names);
     else why not, in plain words. The kernel serves every file under such a
     folder as the person's own passage, so a model's note kept in the
-    runtime's folder would come back cited as theirs. Hidden folders (a name
-    beginning with a dot) are skipped by the kernel's walk, so a box under
-    one, like ~/notes/.willow/box, is fine."""
+    runtime's folder would come back cited as theirs. A box under a hidden
+    folder in it (~/notes/.willow/box) is refused too, as Willow's kernel
+    refuses it: the walk skipping a hidden folder today is no promise that
+    nothing kept there is ever read."""
     try:
         cfg = json.loads((box / "kernel.json").read_text())
     except (OSError, ValueError):
@@ -138,12 +139,9 @@ def in_reach(box: Path) -> str:
         folder = Path(n).expanduser().resolve()
         for what, at in mine.items():
             if at == folder or folder in at.parents:
-                rel = at.relative_to(folder)
-                if not any(part.startswith(".") for part in rel.parts):
-                    return (f"{what} ({at}) is inside {folder}, a folder this box reads, "
-                            "so the files kept there would be served as the person's own. "
-                            "Lay the box beside that folder, not in it, or under a hidden "
-                            "folder (one whose name begins with a dot)")  # fmt: skip
+                return (f"{what} ({at}) is inside {folder}, a folder this box reads, "
+                        "so the files kept there would be served as the person's own. "
+                        "Lay the box beside that folder, not in it")  # fmt: skip
     return ""
 
 
@@ -2048,7 +2046,7 @@ PLAIN = {
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
     "runtime_in_reach": ("The box, or the folder the runtime keeps beside it, is inside a folder the box reads, so nothing was done.",
-                         "Lay the box beside the folder it reads, not in it (or under a hidden folder, one whose name begins with a dot), then point the assistant at the new box."),
+                         "Lay the box beside the folder it reads, not in it, then point the assistant at the new box."),
     "key_changed": ("Your record names a different key from the one written down for it on this machine, so nothing was done.",
                     "Tell the person: someone or something has changed their record's settings. Run: python set_up.py --box {box} (it says what each names)."),
     "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",
@@ -3211,6 +3209,11 @@ PERSONS_DOORS = {
     HERE / "seal_prompt.py": "the seal prompt",
     HERE / "seal_helper.py": "the seal helper",
     HERE / "model_line.py": "the line to this machine's models",
+    # the host's doors: the host runs them itself and sends the session's id;
+    # run from a model's shell they would believe any id it sent (2026-12-11)
+    HERE / "doors" / "hook.py": "the prompt hook door",
+    HERE / "doors" / "session.py": "the session door",
+    HERE / "doors" / "guard.py": "the guard door",
 }
 #: the command set_up.py saves for the person's door (`--write command`)
 PERSONS_COMMAND = "provider"
@@ -4162,25 +4165,38 @@ def shelve(box: Path, where, arg, door: str = "") -> dict:
     return {"state": "shelved", "name": kept}
 
 
-def shelf_items(folder: Path, doc: dict) -> list[dict]:
+def whose(seen: str, here: str) -> str:
+    """A session's id as a model is told it: "this session" or "another
+    session", never the id. The hook doors believe the session_id they are
+    sent, so an id read here could be sent as that session's (found
+    2026-12-11, tests/test_forged_hook.py)."""
+    if not seen:
+        return ""
+    return "this session" if here and seen == here else "another session"
+
+
+def shelf_items(folder: Path, doc: dict, asking: str | None = None) -> list[dict]:
+    """Each thing on a shelf. For the person (asking None) the session as
+    kept; for a model, only whether it was this session or another."""
     out = []
     for p in sorted(folder.iterdir()) if folder.is_dir() else []:
         if p.is_file():
             said = doc.get("items", {}).get(p.name, {})
-            out.append({"name": p.name, "chars": len(p.read_text()),
-                        "when": said.get("ts", ""), "session": said.get("session", "")})  # fmt: skip
+            who = said.get("session", "")
+            out.append({"name": p.name, "chars": len(p.read_text()), "when": said.get("ts", ""),
+                        "session": who if asking is None else whose(who, asking)})  # fmt: skip
     return out
 
 
-def shelf(box: Path, where) -> dict:
-    """What is on this project's shelf: names, sizes, when, and which
-    session put each there. No words."""
+def shelf(box: Path, where, session: str = "") -> dict:
+    """What is on this project's shelf: names, sizes, when, and whether this
+    session or another put each there. No words, and no session's id."""
     at = shelf_at(box, where)
     if at is None:
         return {"state": "empty", "items": []}
     folder, card = at
     doc = shelf_card(card, where)
-    items = shelf_items(folder, doc)
+    items = shelf_items(folder, doc, session or doc.get("session", ""))
     return {"state": "populated" if items else "empty",
             "project": doc.get("project", ""), "items": items}  # fmt: skip
 
@@ -4390,7 +4406,9 @@ def tasks_to_model(box: Path, where, let_in: bool = False) -> dict:
         else:
             texts.append(got["text"])
             if e.get("claimed"):
-                row.update(status="claimed", held_by=e["claimed"]["session"],
+                row.update(status="claimed",
+                           held_by=whose(e["claimed"]["session"], task_at(box, where))
+                           or "a session",
                            since=e["claimed"]["ts"])  # fmt: skip
         out.append(row)
     if texts:
@@ -4452,7 +4470,7 @@ def task_claim(box: Path, tid, where, let_in: bool = False) -> dict:
         why = (
             "it is done"
             if e.get("done")
-            else (f"session {held['session'] or '(unnamed)'} took it at {held['ts']}")
+            else f"another session took it at {held['ts']}"
         )
         return {"state": "refused", "code": "task_taken", "why": why}
     if not held:
@@ -6936,7 +6954,9 @@ VERBS = {
         "shelf_add": lambda box, arg, **kw: shelve(
             box, kw.get("where"), arg, kw.get("door", "")
         ),
-        "shelf_list": lambda box, arg, **kw: shelf(box, kw.get("where")),
+        "shelf_list": lambda box, arg, **kw: shelf(
+            box, kw.get("where"), kw.get("session") or ""
+        ),
         "shelf_read": lambda box, arg, **kw: take(box, kw.get("where"), arg),
         # and, once let in, takes one off: the hole goes on the record
         "shelf_remove": lambda box, arg, **kw: shelf_remove(
