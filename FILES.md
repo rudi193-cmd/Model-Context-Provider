@@ -94,6 +94,7 @@ model-context-provider/
 │   ├── test_draft.py                       a sentence drafted by the client's model, over the sealed page only
 │   ├── test_files.py                       FILES.md names every file here, and no file that isn't
 │   ├── test_file_page.py                   a passage's file opened on the page, saved only on the person's click
+│   ├── test_forged_hook.py                 no session asks as another: no id handed out, no hook door run by a model
 │   ├── test_grant.py                       one yes for one session in one folder
 │   ├── test_grant_loop.py                  the grant says what the person did in the dialog, or the next prompt does, once
 │   ├── test_guard.py                       the guard door, decided by the runtime

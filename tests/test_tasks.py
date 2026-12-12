@@ -165,9 +165,13 @@ def test_the_first_claim_wins(box, here):
     session(box, here, "second")
     got = model(box, "task_claim", task, here)
     assert (got["state"], got["code"]) == ("refused", "task_taken")
-    assert "first" in got["why"]
+    # said to be another session's, never by its id (tests/test_forged_hook.py)
+    assert "another session" in got["why"] and "first" not in got["why"]
     (listed,) = model(box, "tasks", where=here)["tasks"]
-    assert (listed["status"], listed["held_by"]) == ("claimed", "first")
+    assert (listed["status"], listed["held_by"]) == ("claimed", "another session")
+    session(box, here, "first")
+    (listed,) = model(box, "tasks", where=here)["tasks"]
+    assert listed["held_by"] == "this session"
     session(box, here, "first")  # the same session asking again keeps what it has
     assert model(box, "task_claim", task, here)["state"] == "claimed"
 
