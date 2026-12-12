@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **No session can ask as another** (2026-12-11): the hook doors believe the `session_id` they are sent, and a model's shell could send one. A session never let in could read a granted session's id off the shelf, run `doors/hook.py` naming it, and be given the passages that session's grant allows. Now a model is told only "this session" or "another session" on the shelf, on a claimed task and when a task is taken, never the id (the person's own view keeps it); and the guard blocks a model's shell running `doors/hook.py`, `doors/session.py` or `doors/guard.py`, which the host runs itself. The guard is a test of words, so a script a model writes that imports the runtime still gets through: the Kart shell is what closes that. `tests/test_forged_hook.py` holds both.
 - **On Willow main again, and the Provider reads what `share` says now** (2026-12-08): the pin moves to Willow `ae127dc`, where #448, #449 and #450 merged. #450 made `share` print whether a package holds (`holds`, `holds, but not for you`, `does not hold: broken`) where it printed `good`, `not-for-you` and `broken`, and the Provider read the printed word: a package that held would have come in as `broken`, and none would have been kept as received. It reads both, and takes each back to the verdict the record keeps.
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
