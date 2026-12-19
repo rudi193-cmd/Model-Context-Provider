@@ -120,6 +120,12 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         return runtime.call(box, "leave", door="mcp")
     if code == "not_a_scope":
         return runtime.call(box, "stop", "proposal:" + "0" * 64, door="pipe")
+    if code == "back_note":
+        return runtime.call(box, "send_back", {"seal": "proposal:" + "0" * 64,
+                                               "note": " "}, door="pipe")  # fmt: skip
+    if code == "not_declined":
+        return runtime.call(box, "send_back", {"seal": "proposal:" + "0" * 64,
+                                               "note": "why"}, door="pipe")  # fmt: skip
     if code == "not_waiting":
         return runtime.call(box, "later", "proposal:" + "0" * 64, door="pipe")
     if code == "session_failed":
@@ -332,6 +338,11 @@ def scenario(code, box, tmp_path_factory, monkeypatch):
         (usb / "anchors").mkdir()
         runtime.anchor_file(box).write_text('{"pub": "00"}')
         return runtime.call(box, "read", FROST, door="pipe")
+    if code == "runtime_in_reach":
+        inside = usb / "pile" / "box"  # a box laid in the folder it reads
+        inside.mkdir(parents=True)
+        (inside / "kernel.json").write_text(json.dumps({"pile": str(usb / "pile")}))
+        return runtime.call(inside, "read", FROST, door="pipe")
     if code == "willow_unpinned":
         monkeypatch.setattr(runtime, "PIN", usb / "no-pin.json")
         return runtime.call(box, "read", FROST, door="pipe")

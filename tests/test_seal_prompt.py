@@ -76,7 +76,7 @@ def test_a_yes_seals_the_grant_and_the_session_is_answered(box, tmp_path):
     assert context(box)["state"] == "left"
     said = (tmp_path / "asked.txt").read_text()
     assert "SETDESC An assistant session working in%0A/work/a%0Aasks to read" in said
-    assert "SETOK Allow for this session" in said and "SETNOTOK Decline" in said
+    assert "SETOK Sign: let this session read" in said and "SETNOTOK Decline" in said
     assert "SETCANCEL Not now" in said and "GETPIN" not in said  # never a passphrase
     for word in ("frost", "October", "garden"):
         assert word not in said
@@ -149,6 +149,7 @@ def test_the_runtime_starts_it_only_where_the_person_turned_it_on(
 ):
     started = []
     monkeypatch.setattr(runtime, "launch", started.append)
+    monkeypatch.setattr(runtime, "ASK_HERE_WAIT", 0.0)  # no one clicks here
     subject = asked(box)
     assert started == []  # no ask-here beside the box: nothing is started
     (runtime.state(box) / "ask-here").write_text("")

@@ -51,10 +51,12 @@ class Browser:
         assert got.status == 200, text
         return text
 
-    def click(self, act, subject, k=None, origin="", sure=None, **headers):
+    def click(self, act, subject, k=None, origin="", sure=None, note=None, **headers):
         form = {"k": self.secret() if k is None else k, "act": act, "subject": subject}
         if sure:
             form["sure"] = sure
+        if note is not None:
+            form["note"] = note
         headers.setdefault("Origin", origin or f"http://127.0.0.1:{self.port}")
         return self.ask("POST", "/act", urllib.parse.urlencode(form),
                         Content_Type="application/x-www-form-urlencoded", **headers)  # fmt: skip
@@ -105,7 +107,7 @@ def test_the_link_opens_the_page_and_shows_the_page_that_would_leave(box, browse
     assert "```" not in text.split("<details")[0] and "## garden.md" not in text
     assert "MOT" not in text  # the scope's page, not the folder
     assert subject in text  # its name on the record, under "exactly what"
-    assert "Allow: share this page" in text and "Not now" in text and "Decline" in text
+    assert "Sign: share this page" in text and "Not now" in text and "Decline" in text
 
 
 def test_a_click_on_seal_is_the_kernels_own_seal(box, browser):
@@ -118,8 +120,8 @@ def test_a_click_on_seal_is_the_kernels_own_seal(box, browser):
     assert runtime.call(box, "waiting", door="pipe")["state"] == "empty"
     assert "late October" in runtime.call(box, "leave", door="mcp")["page"]
     text = browser.page()
-    assert "Allowed, and sealed with your key." in text and "Nothing needs you." in text
-    assert "Allowed, and sealed with your key." not in browser.page()  # said once
+    assert "Signed, and sealed with your key." in text and "Nothing needs you." in text
+    assert "Signed, and sealed with your key." not in browser.page()  # said once
 
 
 def test_a_click_on_decline_is_the_kernels_own_and_final(box, browser):
@@ -135,6 +137,47 @@ def test_a_click_on_decline_is_the_kernels_own_and_final(box, browser):
     assert run.returncode == 2 and "you declined" in run.stderr
 
 
+def test_a_decline_can_be_sent_back_with_a_note_and_stays_final(box, browser):
+    """Finding 31 of osier's toy-store trial: every decline was final, with no
+    way to say why. A decline may carry a note to whoever proposed it; it is
+    kept beside the record, the decline on it is the kernel's own, and the
+    model is given the note withheld, as anything it is given."""
+    subject = a_scope(box)
+    (runtime.state(box) / "names.txt").write_text("aoife\n")
+    browser.open()
+    text = browser.page()
+    assert 'name="note"' in text and "Send back with a note" in text
+    # a note is no decline: without the tick nothing is done, and nothing kept
+    browser.click("decline", subject, note="Ask Aoife about May")
+    assert "decline" not in kinds(box)
+    assert "sent_back" not in runtime.call(box, "propose", door="mcp")
+    browser.click(
+        "decline", subject, sure="yes", note="  Ask Aoife about May, not October. "
+    )
+    assert kinds(box).count("decline") == 1 and "seal" not in kinds(box)
+    assert "sent back with your note" in browser.page()
+    # the next thing the model hands in is answered with it, once
+    runtime.call(box, "read", FROST, door="mcp")
+    got = runtime.call(box, "propose", door="mcp")
+    (back,) = got["sent_back"]
+    assert back["seal"] == subject and "stays declined" in back["said"]
+    assert back["note"] == "Ask [withheld: name] about May, not October."
+    assert "Aoife" not in json.dumps(got)
+    assert "sent_back" not in runtime.call(box, "propose", door="mcp")
+    log = (runtime.state(box) / "sent.jsonl").read_text()
+    assert subject in log and "October" not in log  # by seal, never its words
+    # and still final: the kernel says so, and the note opens nothing again
+    run = runtime.willow("kernel.py", "seal", "--box", str(box), subject)
+    assert run.returncode == 2 and "you declined" in run.stderr
+    assert "Aoife" not in (box / "record.jsonl").read_text()
+    # only a decline already on the record can carry a note
+    other = "proposal:" + "0" * 64
+    got = runtime.call(box, "send_back", {"seal": other, "note": "x"}, door="pipe")
+    assert got["code"] == "not_declined"
+    assert "send_back" not in runtime.VERBS["model"]  # the person's alone
+    assert "sent_back" not in runtime.VERBS["model"]  # no tool: it comes back
+
+
 def test_not_now_is_kept_beside_the_record_and_never_on_it(box, browser):
     subject = a_scope(box)
     browser.open()
@@ -147,9 +190,9 @@ def test_not_now_is_kept_beside_the_record_and_never_on_it(box, browser):
     assert not (runtime.state(box) / "needs-you.txt").exists()
     text = browser.page()
     assert "Set aside: 1, still waiting" in text and "Bring back" in text
-    assert "Allow: share this page" not in text
+    assert "Sign: share this page" not in text
     browser.click("back", subject)
-    assert "Allow: share this page" in browser.page()
+    assert "Sign: share this page" in browser.page()
     assert runtime.call(box, "owed", door="pipe")["state"] == "waiting"
 
 
@@ -166,7 +209,7 @@ def test_a_session_and_a_sentence_are_each_said_as_what_they_are(box, browser):
     text = browser.page()
     assert "A model’s sentence" in text and "late October" in text
     assert "A session" in text and "these were my actions" in text
-    assert "Allow: these were my actions" in text
+    assert "Sign: these were my actions" in text
     # what would be sealed is laid out to be read, not JSON inside JSON
     assert "<th>What it was</th>" in text and "<td>proposal</td>" in text
     assert "Sealing writes it to" in text and "written/sessions/" in text
@@ -558,6 +601,43 @@ def test_the_kernels_counts_are_said_in_the_persons_words():
     assert seal_page.done_said({}) == ""
 
 
+def suggest(box, data, question=FROST):
+    """A suggestion written to notes/frost.md, citing what the question served,
+    proposed by the kernel's own command: its name on the record."""
+    served = json.loads(
+        runtime.willow("kernel.py", "bite", "--box", str(box), question).stdout
+    )
+    line = {"path": "notes/frost.md", "data": data, "claim": "When the frost comes",
+            "cites": [s["id"] for s in served["served"]]}  # fmt: skip
+    f = box.parent / "suggestion.jsonl"
+    f.write_text(json.dumps(line) + "\n")
+    got = runtime.willow("kernel.py", "propose", "--box", str(box), "--file", str(f))
+    return re.search(r"proposal:[0-9a-f]{64}", got.stdout).group(0)
+
+
+def test_a_suggestions_button_says_it_writes_and_then_that_it_replaces(box, browser):
+    """The button a person presses says what it does. A file they signed
+    before is replaced by the next, and the button says replaces, not writes:
+    the toy-store trial's correction read "Allowing writes it to
+    decisions/van.md", the same words as the decision it replaced."""
+    first = suggest(box, "The first frost comes in late October.")
+    browser.open()
+    text = browser.page()
+    assert "Sign: writes notes/frost.md" in text and "replaces" not in text
+    assert '<p class="says">Signing writes it to notes/frost.md.</p>' in text
+    browser.click("seal", first)
+    # asked again in other words: a question once sealed returns its answer
+    suggest(
+        box,
+        "The first frost comes in late October; the dahlias come up then.",
+        "when do the dahlias come up",
+    )
+    text = browser.page()
+    assert "Sign: replaces notes/frost.md" in text
+    assert "Signing replaces what you signed before at notes/frost.md." in text
+    assert "your record keeps the seal of what was there" in text
+
+
 def test_a_note_is_headed_as_a_note_to_keep(box, browser):
     got = runtime.call(box, "capture", "Ring the plumber about the boiler.", door="mcp")
     assert got["state"] == "waiting", got
@@ -671,9 +751,9 @@ def test_home_says_first_whether_anything_needs_you(box, browser):
     assert 'class="ring waits"><b>1</b>' in text
     assert "<h1>1 thing needs you.</h1>" in text
     assert '<p class="count">A page to share.</p>' in text  # the count once, above
-    assert '<p class="says">Allowing gives this page' in text  # said as the button
+    assert '<p class="says">Signing gives this page' in text  # said as the button
     assert '<p class="says">A seal' not in text
-    assert '<section class="card needs">' in text and "Allow: share this page" in text
+    assert '<section class="card needs">' in text and "Sign: share this page" in text
     assert "<script" not in own(text)
 
 
@@ -882,9 +962,12 @@ def test_a_project_is_a_room_to_work_in(box, browser):
         got.status == 303 and got.getheader("Location") == "/project?f=%2Fwork%2Fgarden"
     )
     text = html.unescape(browser.ask("GET", "/project?f=%2Fwork%2Fgarden")[1])
-    assert "Added. It waits for your Allow above" in text
-    assert "Sort the seed list by month" in text and "Allow: do this" in text
-    assert '<p class="says">1 waiting on your Allow; an assistant can read here' in text
+    assert "Added. It waits for your signature above" in text
+    assert "Sort the seed list by month" in text and "Sign: do this" in text
+    assert (
+        '<p class="says">1 waiting on your signature; an assistant can read here'
+        in text
+    )
     (t,) = runtime.call(box, "tasks", door="pipe")["tasks"]
     assert t["for"] == "/work/garden" and t["stands"] == "waiting on your seal"
     assert "seal" not in kinds(box)[-1:]  # waiting: nothing sealed for the person
@@ -972,3 +1055,175 @@ def test_a_passage_says_which_of_your_words_it_doesnt_hold(box):
         ]
     ]
     assert not list(runtime.state(box).glob("bite.*.json"))  # handed over, then gone
+
+
+# What an assistant wrote up, read as a page on the shelf and told on Home.
+HOSTILE = (
+    "# Tonight <script>alert(1)</script>\n\n"
+    "- <img src=x onerror=alert(2)> and **<b onclick=alert(3)>bold</b>**\n"
+    "- `<script>alert(4)</script>` and [a link](javascript:alert(5))\n"
+    "1. javascript:alert(6)\n\n"
+    "## Then *</h2><script>x</script>*\n"
+    "```\n<script>alert(7)</script> **not bold**\n```\n"
+)
+
+
+def shelve(box, folder, name, text, session="s1"):
+    folder.mkdir(exist_ok=True)
+    sent = {
+        "hook_event_name": "SessionStart",
+        "session_id": session,
+        "cwd": str(folder),
+    }
+    runtime.note_session(box, sent)
+    got = runtime.call(box, "shelf_add", {"name": name, "text": text}, door="mcp",
+                       where=str(folder))  # fmt: skip
+    assert got["state"] == "shelved", got
+    return got["name"]
+
+
+def test_an_assistants_words_are_read_as_a_page_and_never_as_markup():
+    out = seal_page.as_page(HOSTILE)
+    assert "<script" not in out and "<img" not in out and "<b " not in out
+    assert "onerror=alert" not in out.replace("&lt;img src=x onerror=alert(2)&gt;", "")
+    for escaped in ("&lt;script&gt;alert(1)&lt;/script&gt;",
+                    "&lt;img src=x onerror=alert(2)&gt;",
+                    "<strong>&lt;b onclick=alert(3)&gt;bold&lt;/b&gt;</strong>",
+                    "<code>&lt;script&gt;alert(4)&lt;/script&gt;</code>",
+                    "&lt;script&gt;alert(7)&lt;/script&gt; **not bold**"):  # fmt: skip
+        assert escaped in out
+    # nothing is ever a link, so a `javascript:` address is only characters
+    assert "<a " not in out and "href" not in out
+    assert (
+        "[a link](javascript:alert(5))" in out and "<li>javascript:alert(6)</li>" in out
+    )
+    assert out.startswith("<h2>Tonight &lt;script&gt;")
+    assert "<ol><li>javascript:alert(6)</li></ol>" in out
+    assert "<h3>Then *&lt;/h2&gt;&lt;script&gt;x&lt;/script&gt;*</h3>" in out
+    assert out.count("<pre>") == 1 and out.count("</pre>") == 1
+    # nothing a person typed has a tag but the ones made here
+    tags = set(re.findall(r"</?([a-z0-9]+)", out))
+    assert tags <= {"h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "code", "pre"}
+
+
+def test_plain_words_and_odd_markdown_still_read_fine():
+    assert seal_page.as_page("Just a line.\nAnd another.\n\nA second paragraph.") == (
+        "<p>Just a line.\nAnd another.</p><p>A second paragraph.</p>"
+    )
+    assert seal_page.as_page("#hashtag and ** unfinished and `open") == (
+        "<p>#hashtag and ** unfinished and `open</p>"
+    )
+    assert seal_page.as_page("") == ""
+    got = seal_page.as_page("```\nnever closed <b>")
+    assert got == "<pre>never closed &lt;b&gt;</pre>"
+    assert seal_page.as_page("- one\n- two\ntext after") == (
+        "<ul><li>one</li><li>two</li></ul><p>text after</p>"
+    )
+    # bold reaches across a code span; code itself is never read for bold
+    assert seal_page.as_page("**bold `code **x** ` here** end") == (
+        "<p><strong>bold <code>code **x** </code> here</strong> end</p>"
+    )
+    assert seal_page.as_page("a\x000\x00b `<i>`") == "<p>a0b <code>&lt;i&gt;</code></p>"
+
+
+def test_a_shelf_item_named_md_is_a_page_and_any_other_is_shown_as_it_is(
+    box, browser, tmp_path
+):
+    folder = tmp_path / "garden"
+    page = shelve(box, folder, "tonight.md", HOSTILE)
+    txt = shelve(box, folder, "notes.txt", "# not a heading\n<script>x</script>")
+    browser.open()
+    where = "/shelf?f=" + urllib.parse.quote(str(folder), safe="")
+    got, text = browser.ask("GET", f"{where}&name={page}")
+    assert got.status == 200
+    assert '<div class="said"><h2>Tonight &lt;script&gt;' in text
+    assert "<script>alert" not in text and "<img src=x" not in text
+    assert "It is its words, not your files." in text
+    got, text = browser.ask("GET", f"{where}&name={txt}")
+    assert "<pre># not a heading\n&lt;script&gt;x&lt;/script&gt;</pre>" in text
+    assert "<h2># not" not in text and 'class="said"' not in text
+    # served as /shelf always was: not without the page's own cookie
+    stranger = Browser(browser.server, browser.link.geturl())
+    got, _ = stranger.ask("GET", f"{where}&name={page}")
+    assert got.status == 403
+    assert "<script>" not in got.getheader("Content-Security-Policy", "")
+    csp = browser.ask("GET", f"{where}&name={page}")[0].getheader(
+        "Content-Security-Policy"
+    )
+    assert "script-src 'self'" in csp
+
+
+def test_home_tells_what_an_assistant_wrote_up_under_what_waits_on_you(
+    box, browser, tmp_path
+):
+    browser.open()
+    assert "What your assistant wrote up" not in browser.page()  # none: no card
+    garden, roof = tmp_path / "garden", tmp_path / "roof"
+    shelve(box, garden, "old.md", "# Old note\n\nx", session="sess-old-111111")
+    shelve(box, garden, "week.md", "# The **week** <i>in</i> the garden\n\n- done\n",
+           session="abcdef0123456789")  # fmt: skip
+    shelve(box, garden, "data.json", '{"a": 1}')
+    shelve(box, roof, "plain.md", "No heading here, only words.\n")
+    shelve(box, tmp_path / "taxes", "list.txt", "not a page")
+    runtime.call(box, "read", FROST, door="mcp")
+    runtime.call(box, "propose", door="mcp")  # something waits on the person's seal
+    text = browser.page()
+    assert text.index('class="ring waits"') < text.index("What your assistant wrote up")
+    assert text.index('class="card needs"') < text.index("What your assistant wrote up")
+    card = text.split('<section class="card wrote">')[1].split("</section>")[0]
+    assert card.count("<li>") == 2  # a project's newest .md; taxes has none
+    assert "Your assistant wrote up <b>garden</b>: " in card
+    assert (
+        "The week &lt;i&gt;in&lt;/i&gt; the garden</a>" in card
+    )  # its first # line, escaped
+    assert "old.md" not in card and "data.json" not in card and "list.txt" not in card
+    assert "Your assistant wrote up <b>roof</b>: " in card and "plain.md" in card
+    assert (
+        "session abcdef01" in card
+        and "its words about its own work, not your files" in card
+    )
+    link = re.search(r'href="(/shelf\?[^"]+)"', card).group(1)
+    got, page = browser.ask("GET", html.unescape(link))
+    assert got.status == 200 and "<h2>" in page
+    assert "<i>in</i>" not in text
+
+
+def test_home_shows_a_few_write_ups_at_most_newest_first(box, browser, tmp_path):
+    for n in range(5):
+        shelve(box, tmp_path / f"p{n}", "w.md", f"# Page {n}\n")
+        card = runtime.shelf_card(*[c for _, c in [runtime.shelf_at(box, str(tmp_path / f"p{n}"))]], str(tmp_path / f"p{n}"))  # fmt: skip
+        card["items"]["w.md"]["ts"] = f"2026-12-0{n + 1}T10:00:00Z"
+        runtime.shelf_at(box, str(tmp_path / f"p{n}"))[1].write_text(json.dumps(card))
+    browser.open()
+    cardtext = (
+        browser.page().split('<section class="card wrote">')[1].split("</section>")[0]
+    )
+    names = re.findall(r"wrote up <b>(p\d)</b>", cardtext)
+    assert names == ["p4", "p3", "p2"]
+
+
+def test_a_new_write_up_changes_what_home_looks_again_for(box, browser, tmp_path):
+    browser.open()
+    _, first = browser.ask("GET", "/state")
+    shelve(box, tmp_path / "garden", "week.md", "# A week\n")
+    _, after = browser.ask("GET", "/state")
+    assert json.loads(after)["print"] != json.loads(first)["print"]
+    assert json.loads(after) == {
+        **json.loads(first),
+        "print": json.loads(after)["print"],
+    }
+
+
+def test_reading_a_write_up_decides_nothing_and_seals_nothing(box, browser, tmp_path):
+    shelve(box, tmp_path / "garden", "week.md", "# A week\n")
+    browser.open()
+    before = kinds(box)
+    browser.page()
+    browser.ask(
+        "GET",
+        "/shelf?f="
+        + urllib.parse.quote(str(tmp_path / "garden"), safe="")
+        + "&name=week.md",
+    )
+    assert "seal" not in kinds(box)[len(before) :]
+    assert not runtime.call(box, "waiting", door="page")["waiting"]

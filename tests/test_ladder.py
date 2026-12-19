@@ -118,7 +118,7 @@ def test_the_seal_page_offers_it_on_the_sessions_card_and_one_click_seals_both(b
     assert [w["seal"] for w in shown] == [third["seal"]]  # the offer is on its card
     html = seal_page.card(box, "tok", shown[0])
     assert "You’ve allowed this project 2 times before" in html
-    assert "Allow from now on" in html and "Allow for this session" in html
+    assert "Sign: from now on" in html and "Sign: let this session read" in html
     got = seal_page.decide(box, "seal_standing", third["seal"])
     assert got["state"] == "sealed", got
     assert runtime.waiting(box)["state"] == "empty"
@@ -127,7 +127,7 @@ def test_the_seal_page_offers_it_on_the_sessions_card_and_one_click_seals_both(b
     card = seal_page.reading_card(box, "tok")
     # one row for the project, its sessions counted in it, and one Stop for all
     # (s1 to s3 hold yeses of their own, each still listed with its own Stop)
-    assert card.count('class="ever"') == 1 and "Allowed from now on" in card
+    assert card.count('class="ever"') == 1 and "Signed from now on" in card
     assert "2 sessions reading now" in card and card.count(">Stop from now on") == 1
     assert card.count("<li") == 4 and card.index('class="ever"') < card.index(
         "<li data"
@@ -142,5 +142,5 @@ def test_the_offer_left_waiting_is_its_own_card_once_the_session_is_answered(box
     (w,) = seal_page.folded(box, runtime.waiting(box)["waiting"])
     assert w["seal"] == third["offer"] and seal_page.kind_of(w) == "standing"
     html = seal_page.card(box, "tok", w)
-    assert "A project you keep allowing" in html and "Allow from now on" in html
+    assert "A project you keep allowing" in html and "Sign: from now on" in html
     assert "seal_standing" not in html

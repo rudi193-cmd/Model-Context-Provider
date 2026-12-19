@@ -164,7 +164,7 @@ def test_the_seal_page_shows_a_grant_as_what_it_is(box):
     (w,) = runtime.waiting(box)["waiting"]
     html = seal_page.card(box, "tok", w)
     assert "A session asking to read your files" in html
-    assert "Allow for this session" in html and "/work/a" in html
+    assert "Sign: let this session read" in html and "/work/a" in html
     assert "You are not asked again for each one" in html
     groups = runtime.call(box, "status", door="pipe")["groups"]
     assert "Sessions let in" in [g["name"] for g in groups]

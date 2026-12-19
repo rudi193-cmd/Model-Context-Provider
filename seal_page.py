@@ -157,6 +157,17 @@ pre, blockquote { background: var(--paper); border: 1px solid var(--line);
   white-space: pre-wrap; overflow-wrap: anywhere;
   font: .85rem/1.45 ui-monospace, Menlo, Consolas, monospace; }
 blockquote { font: inherit; }
+/* what an assistant wrote, read as a page: its own words, never markup */
+.said { max-width: 46rem; margin: .6rem 0; }
+.said h2 { font-size: 1.3rem; margin: 1.2rem 0 .4rem; }
+.said h3 { font-size: 1.1rem; margin: 1.2rem 0 .3rem;
+  border-bottom: 1px solid var(--line); padding-bottom: .15rem; }
+.said h4 { font-size: 1rem; margin: 1rem 0 .25rem; color: var(--soft); }
+.said p { white-space: pre-line; }
+.said ul, .said ol { margin: .4rem 0; padding-left: 1.4rem; }
+.said li { margin: .3rem 0; }
+.said code { background: var(--paper); border: 1px solid var(--line);
+  border-radius: .25rem; padding: 0 .25rem; }
 details { margin: .5rem 0; }
 summary { cursor: pointer; color: var(--soft); font-size: .9rem; }
 .acts { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
@@ -425,7 +436,7 @@ APP_JS = r"""// app.js: the workspace's own script, and the only one the page ru
 // flicked to the edge. Three sizes: the room, the list (the page as it is
 // without this script) and the strip. Words from your files are only ever
 // the page's own escaped HTML or text; nothing here can seal: a click on
-// Allow is the page's own form, and your word, where it is asked, is asked
+// Sign is the page's own form, and your word, where it is asked, is asked
 // in your desktop's own dialog.
 "use strict";
 (function () {
@@ -1629,10 +1640,10 @@ def handed(box: Path, at: Path, act: str, subject: str, also: str = "") -> dict:
         return {"state": "refused", "why": "that isn't waiting on your seal"}
     w = waits[subject]
     if also:
-        what = ("Allow assistant sessions in this project from now on, and this "
-                "one now?\n\nType your word to say it is you.")  # fmt: skip
+        what = ("Sign to let assistant sessions in this project in from now on, "
+                "and this one now?\n\nType your word to say it is you.")  # fmt: skip
     else:
-        what = (f"{'Allow' if act == 'seal' else 'Decline'} this {shown_as(w)}"
+        what = (f"{'Sign' if act == 'seal' else 'Decline'} this {shown_as(w)}"
                 f"{': ' + str(w['path']) if w.get('path') else ''}?\n\n"
                 "Type your word to say it is you.")  # fmt: skip
     word = word_asked(what)
@@ -1712,7 +1723,7 @@ def note_of(got: dict) -> tuple[str, str]:
     """What to say back after a click, and whether it was a refusal."""
     state = got.get("state")
     if state == "sealed":  # where the kernel wrote it is on your record, not said here
-        return "Allowed, and sealed with your key.", ""
+        return "Signed, and sealed with your key.", ""
     if state == "declined":
         return "Declined, with your key. It won't be offered again.", ""
     if state == "later":
@@ -1741,7 +1752,7 @@ def note_of(got: dict) -> tuple[str, str]:
         return ("Stopped. Lookups read your whole record again each time, a "
                 "little slower, until a new session or this page starts it."), ""  # fmt: skip
     if state == "task_added":
-        return ("Added. It waits for your Allow above; then an assistant working "
+        return ("Added. It waits for your signature above; then an assistant working "
                 "in this project can take it up."), ""  # fmt: skip
     if state == "switched":
         if got.get("on"):
@@ -1877,10 +1888,15 @@ def folded(box: Path, items: list) -> list:
 
 
 def button(
-    token: str, act: str, subject: str, words: str, sure: str = "", at: str = "/"
-) -> str:
+    token: str, act: str, subject: str, words: str, sure: str = "", at: str = "/",
+    back: bool = False,
+) -> str:  # fmt: skip
     check = (f'<label><input type="checkbox" name="sure" value="yes" required> '
              f"{esc(sure)}</label>" if sure else "")  # fmt: skip
+    if back:  # a decline may say why, to whoever proposed it
+        check += (f'<label class="back">Send back with a note (if you like): what to '
+                  f'change<textarea name="note" rows="2" maxlength="{runtime.BACK_MOST}">'
+                  "</textarea></label>")  # fmt: skip
     return (
         '<form method="post" action="/act">'
         f'<input type="hidden" name="k" value="{esc(token)}">'
@@ -1924,13 +1940,25 @@ def done_said(came: dict) -> str:
 def page_files(box: Path, claim: str) -> list[str]:
     """The files of the page a model's sentence was said of. The sentence's
     claim names its scope; the scope's proposal names its passages by the
-    kernel's ids; the record's bites say where each id was served from.
-    Read here, on the person's side, never a word of the passages."""
+    kernel's ids; the record's bites say where each id was served from,
+    where they were made before a bite row kept only a marked place (Willow
+    #424). Since, where each passage of the scope lives is what was kept
+    beside the box when it was proposed, by the passage's hash. Read here,
+    on the person's side, never a word of the passages."""
     scope = SUBJECT.search(claim or "")
     cites = set(whole(box, scope.group(0)).get("cites", [])) if scope else set()
     if not cites:
         return []
     files = set()
+    try:
+        kept = json.loads((runtime.state(box) / "places.json").read_text())
+    except (OSError, ValueError):
+        kept = {}
+    for text in runtime.scopes(box).get(scope.group(0), []):
+        at = kept.get(hashlib.sha256(text.encode()).hexdigest(), {})
+        files.add(
+            str(at.get("where", "") if isinstance(at, dict) else "").rsplit(":", 1)[0]
+        )
     try:
         lines = (box / "record.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -2038,10 +2066,10 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 else ""
             )
         )
-        line = "Allowing says these actions were yours. It lets no page leave."
+        line = "Signing says these actions were yours. It lets no page leave."
         more = ("Sealing says these actions were yours. It lets no page leave: a "
                 "page leaves only on its own seal.")  # fmt: skip
-        sealing = "Allow: these were my actions"
+        sealing = "Sign: these were my actions"
     elif kind == "page":
         got = runtime.call(box, "preview", subject, door="page")
         pv = (got.get("previews") or [{}])[0]
@@ -2051,13 +2079,13 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
             f"<h2>{esc(n)} passage{'s' * (n != 1)} of your folder, for one "
             "question</h2>" + passages_shown(pv)
         )
-        line = ("Allowing gives this page to a model for this question, withheld, "
+        line = ("Signing gives this page to a model for this question, withheld, "
                 "until it changes or you stop it.")  # fmt: skip
         more = ("This is the page as it would leave, with names, numbers and "
                 "addresses withheld. Sealing lets it be given to a model for "
                 "this question, whole, until it changes in your files or you "
                 "stop it.")  # fmt: skip
-        sealing = "Allow: share this page"
+        sealing = "Sign: share this page"
     elif kind == "sentence":
         body = (
             '<p class="kind">A model’s sentence</p>'
@@ -2069,23 +2097,23 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 else ""
             )
         )
-        line = "Allowing keeps this sentence in your record."
+        line = "Signing keeps this sentence in your record."
         more = (f"{esc(w.get('claim', ''))}. Sealing keeps it in your record, at "
                 f"{esc(w.get('path', ''))}.")  # fmt: skip
-        sealing = "Allow: keep this sentence"
+        sealing = "Sign: keep this sentence"
     elif kind == "report":
         body = (
             '<p class="kind">A report to share</p>'
             f"<h2>{esc(w.get('claim') or 'A report from your files')}</h2>"
             f"<pre>{esc(data.strip())}</pre>"
         )
-        line = "Allowing this now gives it to no one; decline it to clear it."
+        line = "Signing this now gives it to no one; decline it to clear it."
         more = ("These are lines of your own files, as they would leave, with "
                 "names, numbers and addresses withheld. This one was asked for "
                 "before a report stopped waiting on a seal of its own: sealing "
                 "it now gives it to no one. A session you let in is given a "
                 "report as it reads; decline this to clear it.")  # fmt: skip
-        sealing = "Allow: share this report"
+        sealing = "Sign: share this report"
     elif kind == "task":
         folder, said = runtime.task_parse(data)
         by = "a model proposed" if "/model-" in str(w.get("path", "")) else "you wrote"
@@ -2102,7 +2130,7 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 "task. It grants no tool, no file and no leave: the guard still "
                 "holds every tool call, and what is done is still closed over "
                 "for one seal.")  # fmt: skip
-        sealing = "Allow: do this"
+        sealing = "Sign: do this"
     elif kind == "skill":
         body = (
             '<p class="kind">A skill to give a model</p>'
@@ -2117,7 +2145,7 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 "to do, and what they tell it to reach for. Sealing covers these "
                 "words alone. If the file changes afterwards, the skill is given "
                 "to no one until you name it again and seal what it then says.")  # fmt: skip
-        sealing = "Allow: give this skill"
+        sealing = "Sign: give this skill"
     elif kind == "share":
         body = (
             '<p class="kind">A package to send someone</p>'
@@ -2132,7 +2160,7 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 "into a file beside your record, and a row is written on your "
                 "record. Nothing is sent: the file is yours to pass on. Check the "
                 "name and the key are who you mean.")  # fmt: skip
-        sealing = "Allow: pack this"
+        sealing = "Sign: pack this"
     elif kind == "grant":
         folder = next(
             (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
@@ -2171,7 +2199,7 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 + "You are not asked again for each one. Everything it is "
                 "given is on your shared page, and you can stop it there at any "
                 "time. It ends by itself when the session does.")  # fmt: skip
-        sealing = "Allow for this session"
+        sealing = "Sign: let this session read"
     elif kind == "standing":
         folder = next(
             (ln[5:] for ln in data.splitlines() if ln.startswith("for: ")), "?"
@@ -2199,7 +2227,7 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
                 "itself when the stack beside your box changes, and you are asked "
                 "again. Saying no, or Not now, changes nothing: you are offered "
                 "it again after three more yeses.")  # fmt: skip
-        sealing = "Allow from now on"
+        sealing = "Sign: from now on"
     else:
         note = str(w.get("path", "")).startswith("captured/note-")
         kind_said = "A note to keep" if note else "A suggestion"
@@ -2209,24 +2237,39 @@ def card(box: Path, token: str, w: dict, at: str = "/") -> str:
             + (f"<h2>{esc(title)}</h2>" if title else "")
             + f"<blockquote>{esc(data.strip()[:2000])}</blockquote>"
         )
-        line = ("Allowing keeps it; a model may then be given it, withheld."
-                if note else f"Allowing writes it to {esc(w.get('path', ''))}.")  # fmt: skip
-        more = f"Sealing writes it to {esc(w.get('path', ''))}." + (
-            " A model may then be given this note, withheld as a page is."
-            if note else "")  # fmt: skip
-        sealing = "Allow"
+        path = str(w.get("path", ""))
+        # A file signed before is replaced, and says so: the button a person
+        # presses names what it does, and replacing what they signed is not
+        # the same act as writing something new.
+        again = not note and bool(path) and (box / "written" / path).is_file()
+        verb = "replaces" if again else "writes"
+        line = ("Signing keeps it; a model may then be given it, withheld."
+                if note else
+                f"Signing replaces what you signed before at {esc(path)}."
+                if again else f"Signing writes it to {esc(path)}.")  # fmt: skip
+        more = (f"Sealing {verb} it {'at' if again else 'to'} {esc(path)}"
+                + ("; your record keeps the seal of what was there." if again else ".")
+                + (" A model may then be given this note, withheld as a page is."
+                   if note else ""))  # fmt: skip
+        sealing = "Sign: keep this note" if note else f"Sign: {verb} {path}"
     exact = exactly(box, subject, prop, more)
     acts = (
         '<div class="acts">'
         + button(token, "seal", subject, sealing, at=at)
         + (
-            button(token, "seal_standing", subject, "Allow from now on", at=at)
+            button(token, "seal_standing", subject, "Sign: from now on", at=at)
             if kind == "grant" and offer_for(box, folder)
             else ""
         )  # fmt: skip
         + button(token, "later", subject, "Not now", at=at)
         + button(
-            token, "decline", subject, "Decline", "final: never offered again", at=at
+            token,
+            "decline",
+            subject,
+            "Decline",
+            "final: never offered again",
+            at=at,
+            back=True,
         )
         + "</div>"
     )
@@ -2307,6 +2350,7 @@ def page(
         parts.append(f'<p class="count">{esc(what[:1].upper() + what[1:])}.</p>')
     parts += [card(box, token, w).replace('class="card"', 'class="card needs"', 1)
               for w in now]  # fmt: skip
+    parts.append(wrote_up_card(box, token))
     parts.append(desk_card(box, token))
     # the desk over their boxes, only where they listed some
     if runtime.person_boxes(box):
@@ -2635,9 +2679,9 @@ def project_page(
     box: Path, token: str, folder: str, note: tuple[str, str] = ("", "")
 ) -> str:
     """One project, to work in: whether an assistant can read the person's
-    files here now (Stop) or asks to (Allow); what is to do here, with a box
+    files here now (Stop) or asks to (Sign); what is to do here, with a box
     to add something for an assistant to do (it waits on the person's
-    Allow) and Drop; and what an assistant left on this project's shelf."""
+    signature) and Drop; and what an assistant left on this project's shelf."""
     at = project_link(folder)
     parts = []
     if note[0]:
@@ -2696,7 +2740,7 @@ def project_page(
         'aria-label="Something for your assistant to do here" '
         'placeholder="Something for your assistant to do here…">'
         '<button type="submit">Add</button></form>'
-        '<p class="soft">It waits for your Allow; then an assistant working in this '
+        '<p class="soft">It waits for your signature; then an assistant working in this '
         "project can take it up.</p></section>"
     )  # fmt: skip
     shelf = next((s for s in runtime.call(box, "shelves", door="page").get("shelves", [])
@@ -2724,7 +2768,7 @@ def project_page(
     if kept:
         said.append(f"{kept} on its shelf")
     if asks:
-        said.insert(0, f"{asks} waiting on your Allow")
+        said.insert(0, f"{asks} waiting on your signature")
     line = "; ".join(said)
     head = (
         f'<div class="projecthead"><h1>{esc(Path(folder).name or folder)}</h1>'
@@ -2789,9 +2833,153 @@ def box_page(box: Path, token: str, name: str) -> str:
     return shell(box, token, "/box", parts, head)
 
 
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_CODE = re.compile(r"`([^`]+)`")
+_LIST = re.compile(r"^(?:[-*] |\d{1,3}[.)] )")
+
+
+def inline(raw: str) -> str:
+    """One line's words, every character escaped first; then `code` and
+    **bold** become tags, bold reaching across a code span. What a span
+    holds was escaped already, so it can only ever be text; and code is not
+    read for bold."""
+    spans: list[str] = []
+
+    def keep(m: re.Match) -> str:
+        spans.append(f"<code>{m.group(1)}</code>")
+        return f"\x00{len(spans) - 1}\x00"
+
+    text = _CODE.sub(keep, esc(raw.replace("\x00", "")))
+    text = _BOLD.sub(r"<strong>\1</strong>", text)
+    return re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], text)
+
+
+def as_page(text: str) -> str:
+    """Words an assistant wrote, as a person reads them: `# ` lines as
+    headings, `- ` and `1. ` lines as lists, `**bold**` and `code` as
+    themselves, a blank line between paragraphs, and a fenced block as it
+    is. Every character is escaped before any tag is made, so what an
+    assistant wrote is never markup of its own; a link is never made, a
+    `[word](address)` stays as the characters it is. It reads the same rule
+    Willow's browse reads a suggestion's answer by, written again here."""
+    out: list[str] = []
+    para: list[str] = []
+    items: list[str] = []
+    ordered = False
+    fence: list[str] | None = None
+
+    def close() -> None:
+        if items:
+            tag = "ol" if ordered else "ul"
+            out.append(
+                f"<{tag}>" + "".join(f"<li>{i}</li>" for i in items) + f"</{tag}>"
+            )
+            items.clear()
+        if para:
+            out.append("<p>" + "\n".join(para) + "</p>")
+            para.clear()
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if fence is not None:
+            if line.startswith("```"):
+                out.append("<pre>" + esc("\n".join(fence)) + "</pre>")
+                fence = None
+            else:
+                fence.append(raw)
+        elif line.startswith("```"):
+            close()
+            fence = []
+        elif not line:
+            close()
+        elif line.startswith("#"):
+            close()
+            level = min(len(line) - len(line.lstrip("#")), 3)
+            said = line.lstrip("#")
+            if said[:1] in (" ", ""):
+                out.append(f"<h{level + 1}>{inline(said.strip())}</h{level + 1}>")
+            else:
+                para.append(inline(line))
+        elif _LIST.match(line):
+            numbered = line[0].isdigit()
+            if para or (items and numbered != ordered):
+                close()
+            ordered = numbered
+            items.append(inline(_LIST.sub("", line, 1)))
+        else:
+            if items:
+                close()
+            para.append(inline(line))
+    if fence is not None:  # a fence never closed: what it held is still shown
+        out.append("<pre>" + esc("\n".join(fence)) + "</pre>")
+    close()
+    return "".join(out)
+
+
+def reads_as_page(name: str) -> bool:
+    """A shelf item that is a page to read, not a file to look at: named .md."""
+    return name.lower().endswith((".md", ".markdown"))
+
+
+def page_title(text: str, name: str) -> str:
+    """What a page is called: its first `# ` line, or its name."""
+    for ln in text.splitlines():
+        if ln.startswith("# ") and ln[2:].strip():
+            return re.sub(r"[*`]", "", ln[2:]).strip()[:120]
+    return name
+
+
+#: how many projects' write-ups Home shows
+WROTE_MOST = 3
+
+
+def wrote_up_card(box: Path, token: str = "") -> str:
+    """What an assistant wrote up lately, on Home: the newest thing named
+    .md on each project's shelf, newest first, a few. They are the
+    assistant's words, shown as such, with the way to read each; Home shows
+    nothing here when there is none. It decides nothing and asks for no seal."""
+    found = []
+    for s in runtime.call(box, "shelves", door="page").get("shelves", []):
+        pages = [
+            i for i in s.get("items", []) if reads_as_page(i["name"]) and i.get("when")
+        ]
+        if s.get("project") and pages:
+            found.append(
+                (s["project"], max(pages, key=lambda i: (i["when"], i["name"])))
+            )
+    found.sort(key=lambda f: (f[1]["when"], f[0]), reverse=True)
+    rows = []
+    for folder, item in found[:WROTE_MOST]:
+        got = runtime.call(
+            box, "shelf_read", {"project": folder, "name": item["name"]}, door="page"
+        )
+        title = page_title(got.get("says", ""), item["name"])
+        made = " · ".join(
+            x for x in (when(item["when"]),
+                        f"session {item['session'][:8]}" if item.get("session") else "")
+            if x
+        )  # fmt: skip
+        link = (f'/shelf?f={urllib.parse.quote(folder, safe="")}&amp;name='
+                f'{urllib.parse.quote(item["name"], safe="")}')  # fmt: skip
+        rows.append(
+            f"<li>Your assistant wrote up <b>{esc(Path(folder).name or folder)}</b>: "
+            f'<a href="{link}">{esc(title)}</a>'
+            f'<br><span class="soft">{esc(made)}</span></li>'
+        )
+    if not rows:
+        return ""
+    return (
+        '<section class="card wrote"><p class="kind">What your assistant wrote up</p>'
+        f'<ul class="plain">{"".join(rows)}</ul>'
+        '<p class="soft">These are its words about its own work, not your files.</p>'
+        "</section>"
+    )
+
+
 def shelf_page(box: Path, token: str, folder: str, name: str) -> str:
-    """One thing off a project's shelf: what an assistant wrote there, shown
-    as it is and said to be the assistant's, not the person's files."""
+    """One thing off a project's shelf: what an assistant wrote there, said
+    to be the assistant's and not the person's files. A page named .md is
+    read as a page; anything else is shown as it is."""
     got = runtime.call(
         box, "shelf_read", {"project": folder, "name": name}, door="page"
     )
@@ -2801,8 +2989,9 @@ def shelf_page(box: Path, token: str, folder: str, name: str) -> str:
         body = (
             '<p class="soft">An assistant wrote this in this project. It is its words, '
             "not your files.</p>"
-            f"<pre>{esc(got.get('says', ''))}</pre>"
-        )
+            + (f'<div class="said">{as_page(got.get("says", ""))}</div>'
+               if reads_as_page(name) else f"<pre>{esc(got.get('says', ''))}</pre>")
+        )  # fmt: skip
     parts = [
         f'<section class="card"><p class="kind">From your assistant</p><h2>{esc(name)}</h2>'
         f'{body}<p><a href="{esc(project_link(folder))}">Back to {esc(Path(folder).name or folder)}</a></p></section>'
@@ -2835,7 +3024,7 @@ def reading_card(box: Path, token: str) -> str:
             f'<li class="ever" data-folder="{esc(s["for"])}">'
             + where_said(s["for"])
             + "<br>"
-            f"<b>Allowed from now on</b>, since {esc(when(s['since']))}: each "
+            f"<b>Signed from now on</b>, since {esc(when(s['since']))}: each "
             "assistant session that "
             + ("asks for this box" if abox else "works here")
             + f" is let in without asking you.{reading}"
@@ -2936,6 +3125,12 @@ def state_print(box: Path) -> str:
         "reading": sorted(g["seal"] for g in reading_now(box)),
         "ever": sorted(s["seal"] for s in from_now_on(box)),
         "left": len(left_lately(box)),
+        "wrote": sorted(
+            f"{s.get('project')}:{i['name']}:{i.get('when')}"
+            for s in runtime.call(box, "shelves", door="page").get("shelves", [])
+            for i in s.get("items", [])
+            if reads_as_page(i["name"])
+        ),
     }
     return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -3000,7 +3195,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
         + f"</nav>{sub}<main>{head or f'<h1>{esc(titles[at])}</h1>'}"
         + "".join(parts)
         + f'</main><footer class="soft">Your record: {esc(box)}. This page is on this '
-        "machine only. Allowing or declining is proved with your key, which this "
+        "machine only. Signing or declining is proved with your key, which this "
         "page never reads, shows or sends.</footer></body></html>"
     )
 
@@ -3616,7 +3811,18 @@ def handler(box: Path, secret: str):
                 said = ("Nothing was done: tick the box beside Decline to "
                         "say you mean it; a decline is final.", "refused")  # fmt: skip
             else:
-                said = note_of(decide(box, act, subject))
+                got = decide(box, act, subject)
+                said = note_of(got)
+                why = one.get("note", "").strip()
+                if act == "decline" and got.get("state") == "declined" and why:
+                    back = runtime.call(box, "send_back", {"seal": subject, "note": why},
+                                        door="page")  # fmt: skip
+                    said = (("Declined, with your key, and sent back with your note: "
+                             "the assistant that proposed it is given it when it asks "
+                             "what came back. It won't be offered again.", "")
+                            if back.get("state") == "sent_back"
+                            else (said[0] + " Your note wasn't sent: "
+                                  + back.get("say", back.get("why", "")), "refused"))  # fmt: skip
             if self.wants_json():  # said in place, where it was clicked
                 return self.json(200, {"said": said[0], "refused": bool(said[1])})
             Page.note = said

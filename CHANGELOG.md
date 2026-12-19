@@ -2,8 +2,88 @@
 
 ## Unreleased
 
+- **No session can ask as another** (2026-12-11): the hook doors believe the `session_id` they are sent, and a model's shell could send one. A session never let in could read a granted session's id off the shelf, run `doors/hook.py` naming it, and be given the passages that session's grant allows. Now a model is told only "this session" or "another session" on the shelf, on a claimed task and when a task is taken, never the id (the person's own view keeps it); and the guard blocks a model's shell running `doors/hook.py`, `doors/session.py` or `doors/guard.py`, which the host runs itself. The guard is a test of words, so a script a model writes that imports the runtime still gets through: the Kart shell is what closes that. `tests/test_forged_hook.py` holds both.
+- **On Willow main again, and the Provider reads what `share` says now** (2026-12-08): the pin moves to Willow `ae127dc`, where #448, #449 and #450 merged. #450 made `share` print whether a package holds (`holds`, `holds, but not for you`, `does not hold: broken`) where it printed `good`, `not-for-you` and `broken`, and the Provider read the printed word: a package that held would have come in as `broken`, and none would have been kept as received. It reads both, and takes each back to the verdict the record keeps.
 The first cut, built one piece at a time on 2026-11-17, each with its tests.
 
+- **The pin holds what its add-ons reach** (2026-12-08): `coming-up`
+  loads `renewals` by path, and the pin didn't name it, so its files
+  weren't held to their hashes, and a copy of the pinned files alone (a
+  bundle, as ratatosk's rat now makes) would have failed. `renewals` is
+  pinned at the same Willow commit, and `repin` refuses a pin missing an
+  add-on a pinned one reaches, naming it to `--add`; a test holds the pin
+  to it. osier's `willow_pin.py`, the same file, has the same change.
+- **A party outside the organisation is said to be** (2026-12-08). osier's
+  registry binds a supplier or a bank `--outside`, and its names file says
+  so; the runtime kept only name, row, ended, how and why, so a supplier's
+  package read as staff's. A layer's `registered` and the received line
+  now say "Birchwood, outside (supplier), by Acme's registry (row 4)", as
+  osier's `who` does.
+- **Sign, with what it does on the button** (2026-12-08). The person's yes
+  is "Sign" everywhere they press it, with what it does after the colon:
+  "Sign: share this page", "Sign: let this session read", "Sign: from now
+  on", and an answer's own file, "Sign: writes notes/frost.md". When that
+  file holds one they signed before, the button says "Sign: replaces
+  notes/frost.md" and the line above it says so: a toy-store trial's
+  correction read "Allowing writes it to decisions/van.md", the same words
+  as the false decision it replaced. Seal stays the kernel's word, for what
+  happens on the record; the desktop dialog's yes is "Sign: let this
+  session read".
+- **A decline can be sent back with a note** (2026-12-08). Every decline
+  was final with no way to say why (osier's toy-store trial, finding 31).
+  The seal page's Decline takes a note if the person likes: the decline is
+  still the kernel's own, proved with their key and final, and the note is
+  kept beside the record (`sent_back.json`, the newest fifty), never on it.
+  The next reply to a model that hands something in (propose, answer,
+  draft, capture, task_add, share_propose) carries it once, withheld as
+  anything a model is given, and says the thing stays declined; the sent
+  log names it by its seal, never its words. A seal page offered in the
+  assistant says it with its outcome. No tool was added: the list of tools
+  is held under its size. `send_back` is the person's verb alone.
+- **The grant says what you did in the dialog** (2026-12-07). Where the
+  desktop dialog is on (`ask-here`), the grant tool reads the kernel's
+  record for up to 90 seconds after starting it and answers "sealed just
+  now" or "declined", instead of "waiting" while you were still clicking.
+  A grant you settle after that is told to its own session once, at its
+  next prompt, by its id and the time, never a box's name or a file's
+  words. A declined grant asked again says declined rather than being
+  refused. Only the record is read: never the dialog, its answer or the
+  helper's socket, and nothing new seals.
+- **The dialog comes up sooner, and the seal lands sooner after the
+  click** (2026-12-07). The grant starts the dialog straight after
+  proposing, judging "settled before" from the record's own seal and
+  decline rows instead of the kernel's whole `out`; `seal_prompt.py` reads
+  the proposal's own file to word the dialog and asks the kernel what
+  waits while the dialog is on screen, so the click is carried out without
+  that wait. The record's seal and decline rows are read once and then
+  only what was added since.
+- **Willow with no file names on its record, and its box pinned**
+  (2026-12-06). The pin moves to a Willow whose bite rows keep a marked
+  place, never a file's name (Willow #424), and whose record pins the key
+  and folders a box was made with, so settings pointed at another key or
+  folder are refused (Willow #436). The seal page names the files a
+  model's sentence was said of from what was kept beside the box when its
+  page was proposed, and from a bite row's own `where` on a record made
+  before.
+- **What an assistant wrote up is read on Home.** A shelf item named `.md`
+  is shown on the seal page as a page (headings, lists, bold, code, every
+  character escaped first, no link ever made) instead of raw text, still
+  said to be the assistant's words and not your files. Home gains a card
+  under what waits on you, "Your assistant wrote up garden: *title*" with
+  when and which session, three projects at most, newest first, and no card
+  while there is none. A new prompt, `write_up`, asks a session in plain
+  words for a page of its own work, grouped and ranked, each item naming
+  where the whole of it is, put on the project's shelf; it reads none of
+  your files, so it needs no grant. No new verb, no seal, no new route.
+- **A box laid inside the folder it reads is refused** (2026-12-06). The
+  kernel serves every file under a folder a box reads as the person's own
+  passage, so the runtime's folder (`BOX.runtime/`) inside one would give a
+  model's own notes back cited as theirs. Every door's call, and `set_up.py`,
+  now refuse a box (or its runtime folder) inside its pile or any source,
+  say why, and say to lay the box beside the folder. A box under a hidden
+  folder there (`~/notes/.willow/box`) is refused too, as Willow's kernel
+  refuses it (willow-memory/Willow#443): the walk skipping a hidden folder
+  is no promise that what is kept there is never read.
 - **Since you last looked** (2026-12-06). A card on Home goes over every
   box listed in `boxes.txt` and says, one line each, only the boxes where
   something happened: files new, changed or gone in the folders it reads

@@ -639,6 +639,16 @@ run on a real machine: it needs their sudo.**
 
 - *Not built:* macOS and Windows lines; more than one record for one
   keyholder (the key is `/var/lib/NAME/key`).
+- **A button to renew the keyholder's copy, on the page.** Asked
+  2026-12-06: when the helper refuses as `stale` (its copy's Willow pin
+  isn't the page's), the page flashes the warning and stops there. It
+  should offer a button that renews it: the same steps as `set_up.py --box
+  BOX --helper NAME` and a restart of the helper's service, run as the
+  administrator after the system's own password dialog (pkexec, not a
+  terminal, which the page doesn't have), then the seal asked again. The
+  catch: the page runs as the person, so the button can only start the
+  administrator's step. It mustn't carry the word through it or touch the
+  key. The same check when the page starts would warn before a seal fails.
 
 ## 6. The record and the code, the same way
 

@@ -1168,6 +1168,10 @@ def main(argv: list[str]) -> int:
                 f"{box} isn't a record: Willow's UI makes one when you press Start it."
             )
             return 2
+    stuck = runtime.in_reach(box)
+    if stuck:
+        print(f"refused: {stuck}", file=sys.stderr)
+        return 2
     if "--anchor" in opts or "--do-it" in opts or "--helper" in opts:
         # an administrator's run: only what was asked, nothing checked or made
         # as them among the person's files

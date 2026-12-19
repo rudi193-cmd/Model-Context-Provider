@@ -37,7 +37,7 @@ model may then be given the note.
 question of its own at `tasks/` in your record, by you (`task`) or by a model
 (`task_add`, for the folder it works in unless it names another). It waits
 like anything else, and the seal page shows it as "A task to do" with a button,
-"Allow: do this". Sealing grants a task nothing else: no tool, no file, no
+"Sign: do this". Sealing grants a task nothing else: no tool, no file, no
 leave. The guard door still holds every tool call, and what is done is
 still closed over for one seal. A session you let in
 ([One yes for a session](session.md)) adds a task for its own folder with no seal: it is that
@@ -94,6 +94,10 @@ shelf:
 - **Yours to read.** `{"shelves": true}` on your door lists every
   project's shelf; `{"shelf_read": {"project": "FOLDER", "name": "NAME"}}` reads
   one thing.
+- **A page to read.** A thing named `.md` is read on the
+  [seal page](seal-page.md) as a page, and the newest one of each project is
+  told on Home. `write_up`, a prompt in your assistant's menu, asks a session
+  for a page of its own work, in plain words.
 
 A model reaches only the shelf of the folder its door was started in. That
 is the folder the client says, not a lock: a program running as you can

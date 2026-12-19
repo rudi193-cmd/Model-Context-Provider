@@ -107,8 +107,51 @@ def willow(*args: str) -> subprocess.CompletedProcess:
         beat()
 
 
+class InReach(Exception):
+    """The box, or the folder the runtime keeps beside it, is in a folder the
+    box reads. The words say why, and where to lay the box instead."""
+
+
+def in_reach(box: Path) -> str:
+    """ "" when the box and the runtime's folder beside it are clear of every
+    folder the box reads (its pile and each of its sources, by its own
+    kernel.json: only those two settings are read, never the key it names);
+    else why not, in plain words. The kernel serves every file under such a
+    folder as the person's own passage, so a model's note kept in the
+    runtime's folder would come back cited as theirs. A box under a hidden
+    folder in it (~/notes/.willow/box) is refused too, as Willow's kernel
+    refuses it: the walk skipping a hidden folder today is no promise that
+    nothing kept there is ever read."""
+    try:
+        cfg = json.loads((box / "kernel.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(cfg, dict):
+        return ""
+    named = [cfg.get("pile")]
+    srcs = cfg.get("sources")
+    named += list(srcs.values()) if isinstance(srcs, dict) else []
+    # the runtime's folder is beside the box as it is named, which may be a
+    # link into the folder while the box itself lies outside it
+    mine = {"the box": box.resolve(),
+            "its runtime folder": box.parent.resolve() / (box.name + ".runtime")}  # fmt: skip
+    for n in named:
+        if not isinstance(n, str) or not n or n.startswith("@"):
+            continue  # a list of files, not a folder: nothing is read from beside it
+        folder = Path(n).expanduser().resolve()
+        for what, at in mine.items():
+            if at == folder or folder in at.parents:
+                return (f"{what} ({at}) is inside {folder}, a folder this box reads, "
+                        "so the files kept there would be served as the person's own. "
+                        "Lay the box beside that folder, not in it")  # fmt: skip
+    return ""
+
+
 def state(box: Path) -> Path:
     """Where the runtime keeps what it handed a model: beside the box, never in it."""
+    why = in_reach(box)
+    if why:
+        raise InReach(why)
     d = box.parent / (box.name + ".runtime")
     d.mkdir(exist_ok=True)
     return d
@@ -253,6 +296,8 @@ def sent(box: Path, door: str, verb: str, got: dict) -> dict:
         row["by"] = got["by"]
     if verb in ("grant", "context") and got.get("box"):  # which of their boxes
         row["box"] = got["box"]
+    if got.get("sent_back"):  # which notes were given, by seal: never their words
+        row["sent_back"] = [b["seal"] for b in got["sent_back"]]
     if got.get("report"):  # which report, by its name: never a line of it
         row["report"] = got["report"]
     if got.get("skill"):  # which skill, by its name: never a word of it
@@ -372,6 +417,80 @@ def later(box: Path, subject: str, back: bool = False) -> dict:
     kept = ({*set_aside(box)} & owes) - {subject} | (set() if back else {subject})
     (state(box) / "later.json").write_text(json.dumps(sorted(kept)))
     return {"state": "waiting" if back else "later", "seal": subject}
+
+
+#: what the person declined and sent back with a note, by its seal: kept
+#: beside the record and never on it. The kernel's decline is the answer,
+#: and final; the note only says why, to the assistant that asks
+SENT_BACK = "sent_back.json"
+BACK_MOST = 2000  # characters: a note to say why, never a piece of work
+BACK_KEPT = 50  # the newest kept; an older one is gone
+
+
+def sent_back_kept(box: Path) -> dict:
+    try:
+        got = json.loads((state(box) / SENT_BACK).read_text())
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def send_back(box: Path, arg) -> dict:
+    """A note on something the person declined, for whoever proposed it: what
+    to change before handing it in again. Only on a decline that is on the
+    record already, made with their key; the note adds nothing to it, opens
+    nothing again and is never offered for a seal. The proposal stays
+    declined; a new one, changed, is a new proposal."""
+    arg = arg if isinstance(arg, dict) else {}
+    subject, note = str(arg.get("seal", "")), str(arg.get("note", "")).strip()
+    if not note or len(note) > BACK_MOST:
+        return {"state": "refused", "code": "back_note",
+                "why": f"a note needs words, {BACK_MOST} characters at most"}  # fmt: skip
+    if seals_settled(box).get(subject) != "decline":
+        return {"state": "refused", "code": "not_declined",
+                "why": f"{subject} isn't something you declined"}  # fmt: skip
+    try:
+        prop = json.loads(
+            (
+                box / "proposals" / f"{subject.removeprefix('proposal:')}.json"
+            ).read_text()
+        )
+    except (OSError, ValueError):
+        prop = {}
+    prop = prop if isinstance(prop, dict) else {}
+    kept = sent_back_kept(box)
+    kept[subject] = {"note": note, "path": str(prop.get("path", "")),
+                     "claim": str(prop.get("claim", "")),
+                     "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
+    newest = sorted(kept, key=lambda k: kept[k]["since"])[-BACK_KEPT:]
+    (state(box) / SENT_BACK).write_text(json.dumps({k: kept[k] for k in newest}))
+    return {"state": "sent_back", "seal": subject}
+
+
+#: what a model hands in for the person's seal: a reply to one carries what
+#: they sent back since, so the note reaches whoever is proposing again
+HANDS_IN = ("propose", "answer", "draft", "capture", "task_add", "share_propose")
+
+
+def sent_back_due(box: Path) -> list[dict]:
+    """What the person declined and sent back with a note, not yet given to a
+    model: each once, by its seal, where it would have been written, and
+    their note, withheld as anything a model is given. Marked given here;
+    the note stays beside the record until fifty newer push it out."""
+    kept, done = sent_back_kept(box), seals_settled(box)
+    due = sorted((k for k, e in kept.items() if done.get(k) == "decline"
+                  and not e.get("given")), key=lambda k: kept[k].get("since", ""))  # fmt: skip
+    if not due:
+        return []
+    notes = withhold(box, [str(kept[k].get("note", "")) for k in due])
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for k in due:
+        kept[k]["given"] = now
+    (state(box) / SENT_BACK).write_text(json.dumps(kept))
+    return [{"seal": k, "path": kept[k].get("path", ""), "claim": kept[k].get("claim", ""),
+             "note": n, "said": "The person declined this and sent it back with "
+             "this note. It stays declined: change it and hand in a new one."}
+            for k, n in zip(due, notes)]  # fmt: skip
 
 
 BACKUP = "adapters/stdlib/backup/backup.py"
@@ -1829,6 +1948,10 @@ PLAIN = {
                     "See them with scopes: each shows the seal to name."),
     "not_pin": ("That file isn't a pin.",
                 "Point check at the file pin wrote."),
+    "back_note": ("A note sent back needs words, and no more than 2,000 characters, so nothing was sent back.",
+                  "Say in a line or two what to change; the decline itself is already on your record."),
+    "not_declined": ("Only something you declined can be sent back with a note, so nothing was sent back.",
+                     "Decline it first, on your seal page; the note goes with the decline, which is final."),
     "not_waiting": ("That isn't something waiting on you.",
                     "See what waits on you (provider waiting, or the seal page): each shows the seal to name."),
     "willow_unpinned": ("Your Willow isn't the one this was built on, so nothing was done.",
@@ -1887,7 +2010,7 @@ PLAIN = {
     "no_resource": ("That isn't something this door lists.",
                     "It lists the reports (todo, coming-up, on-this-day, people, ref-check, pii-audit, secrets-audit, minutes), the page you last sealed, what is on this project's shelf, and the skills you named."),
     "no_prompt": ("That prompt can't be started.",
-                  "The prompts are plate (what's on your plate), ask (a question for your files), question_me (be questioned about your notes) and wrap_up (keep what a session found)."),
+                  "The prompts are plate (what's on your plate), ask (a question for your files), question_me (be questioned about your notes), wrap_up (keep what a session found) and write_up (a page of what this session did, for you to read)."),
     "no_skill": ("There's no skill by that name.",
                  "See the skills you named (provider skills), or name one: provider skill_add path=FILE."),
     "skill_refused": ("That file couldn't be named as a skill.",
@@ -1924,6 +2047,8 @@ PLAIN = {
                      "The reason it gave names the action or the argument that was missing: call it again with that."),
     "hooks_refused": ("That isn't a hook that can be turned on or off, so nothing was changed.",
                       "See them with: provider hooks. hook-guard is always on."),
+    "runtime_in_reach": ("The box, or the folder the runtime keeps beside it, is inside a folder the box reads, so nothing was done.",
+                         "Lay the box beside the folder it reads, not in it, then point the assistant at the new box."),
     "key_changed": ("Your record names a different key from the one written down for it on this machine, so nothing was done.",
                     "Tell the person: someone or something has changed their record's settings. Run: python set_up.py --box {box} (it says what each names)."),
     "hide_refused": ("That path can't go on, or come off, the list of what an assistant's shell never has, so nothing was changed.",
@@ -3086,6 +3211,11 @@ PERSONS_DOORS = {
     HERE / "seal_prompt.py": "the seal prompt",
     HERE / "seal_helper.py": "the seal helper",
     HERE / "model_line.py": "the line to this machine's models",
+    # the host's doors: the host runs them itself and sends the session's id;
+    # run from a model's shell they would believe any id it sent (2026-12-11)
+    HERE / "doors" / "hook.py": "the prompt hook door",
+    HERE / "doors" / "session.py": "the session door",
+    HERE / "doors" / "guard.py": "the guard door",
 }
 #: the command set_up.py saves for the person's door (`--write command`)
 PERSONS_COMMAND = "provider"
@@ -4037,25 +4167,38 @@ def shelve(box: Path, where, arg, door: str = "") -> dict:
     return {"state": "shelved", "name": kept}
 
 
-def shelf_items(folder: Path, doc: dict) -> list[dict]:
+def whose(seen: str, here: str) -> str:
+    """A session's id as a model is told it: "this session" or "another
+    session", never the id. The hook doors believe the session_id they are
+    sent, so an id read here could be sent as that session's (found
+    2026-12-11, tests/test_forged_hook.py)."""
+    if not seen:
+        return ""
+    return "this session" if here and seen == here else "another session"
+
+
+def shelf_items(folder: Path, doc: dict, asking: str | None = None) -> list[dict]:
+    """Each thing on a shelf. For the person (asking None) the session as
+    kept; for a model, only whether it was this session or another."""
     out = []
     for p in sorted(folder.iterdir()) if folder.is_dir() else []:
         if p.is_file():
             said = doc.get("items", {}).get(p.name, {})
-            out.append({"name": p.name, "chars": len(p.read_text()),
-                        "when": said.get("ts", ""), "session": said.get("session", "")})  # fmt: skip
+            who = said.get("session", "")
+            out.append({"name": p.name, "chars": len(p.read_text()), "when": said.get("ts", ""),
+                        "session": who if asking is None else whose(who, asking)})  # fmt: skip
     return out
 
 
-def shelf(box: Path, where) -> dict:
-    """What is on this project's shelf: names, sizes, when, and which
-    session put each there. No words."""
+def shelf(box: Path, where, session: str = "") -> dict:
+    """What is on this project's shelf: names, sizes, when, and whether this
+    session or another put each there. No words, and no session's id."""
     at = shelf_at(box, where)
     if at is None:
         return {"state": "empty", "items": []}
     folder, card = at
     doc = shelf_card(card, where)
-    items = shelf_items(folder, doc)
+    items = shelf_items(folder, doc, session or doc.get("session", ""))
     return {"state": "populated" if items else "empty",
             "project": doc.get("project", ""), "items": items}  # fmt: skip
 
@@ -4265,7 +4408,9 @@ def tasks_to_model(box: Path, where, let_in: bool = False) -> dict:
         else:
             texts.append(got["text"])
             if e.get("claimed"):
-                row.update(status="claimed", held_by=e["claimed"]["session"],
+                row.update(status="claimed",
+                           held_by=whose(e["claimed"]["session"], task_at(box, where))
+                           or "a session",
                            since=e["claimed"]["ts"])  # fmt: skip
         out.append(row)
     if texts:
@@ -4327,7 +4472,7 @@ def task_claim(box: Path, tid, where, let_in: bool = False) -> dict:
         why = (
             "it is done"
             if e.get("done")
-            else (f"session {held['session'] or '(unnamed)'} took it at {held['ts']}")
+            else f"another session took it at {held['ts']}"
         )
         return {"state": "refused", "code": "task_taken", "why": why}
     if not held:
@@ -4506,12 +4651,25 @@ def box_key(box: Path, named) -> tuple[str, dict | None]:
     return BOX_KEY + str(b), None
 
 
-def grant_ask(box: Path, where, session, named=None) -> dict:
+def grant_ask(box: Path, where, session, named=None, wait: float = 0.0) -> dict:
     """Ask the person, once, to let this session read from their files while
     it works in this folder, or (named) from one of their own boxes. It is
     proposed through the kernel under a question of its own; sealed, every
     tool answers this session directly until the session ends or the person
-    stops it. Asking again says where it stands and proposes nothing twice."""
+    stops it. Asking again says where it stands and proposes nothing twice.
+
+    Where the person's dialog was just started (ask_here), the record is read
+    for up to WAIT seconds, so the reply says what they did with it: sealed
+    just now, declined, or still waiting. A grant the reply settles is one
+    the session has heard of, and isn't told of again at its next prompt."""
+    got = grant_sought(box, where, session, named, wait)
+    if got.get("state") in ("granted", "declined") and got.get("grant"):
+        grant_heard(box, got["grant"])
+    return got
+
+
+def grant_sought(box: Path, where, session, named, wait: float) -> dict:
+    """grant_ask, before what it says is marked as heard."""
     key, no = box_key(box, named)
     if no:
         return no
@@ -4529,6 +4687,8 @@ def grant_ask(box: Path, where, session, named=None) -> dict:
                           if e.get("for") == folder and e.get("seal") in owed), "")  # fmt: skip
             return {"state": "waiting", "seal": known[gid]["seal"], "grant": gid,
                     **({"offer": offer} if offer else {})}  # fmt: skip
+        if seals_settled(box).get(known[gid]["seal"]) == "decline":  # a no stays a no
+            return {"state": "declined", "grant": gid, "for": folder}
     sid = standing_for(box, folder)
     if sid:  # the person said yes from now on here: not asked again
         known[gid] = {"seal": standings_known(box)[sid]["seal"], "standing": sid,
@@ -4554,12 +4714,103 @@ def grant_ask(box: Path, where, session, named=None) -> dict:
     known[gid] = {"seal": subject, "for": folder, "session": session.strip(),
                   "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}  # fmt: skip
     (state(box) / "grants.json").write_text(json.dumps(known, sort_keys=True))
-    if subject not in waiting_seals(box):  # sealed before, for this same session
+    # settled before, for this same session: from the record's own rows, so
+    # the person's dialog starts without waiting on the kernel's whole `out`
+    before = seals_settled(box).get(subject)
+    if before == "decline":  # a no stays a no
+        return {"state": "declined", "grant": gid, "for": folder}
+    if before == "seal":
         return {"state": "granted", "grant": gid, "for": folder}
+    shown = ask_here(box, subject)  # the person's dialog first, then the rest
     offer = standing_offer(box, folder)
-    ask_here(box, subject)
+    if shown and wait > 0:
+        got = grant_watched(box, subject, gid, folder, wait)
+        if got:
+            return got
     return {"state": "waiting", "seal": subject, "grant": gid,
             **({"offer": offer} if offer else {})}  # fmt: skip
+
+
+#: how long the grant tool reads the record after starting the person's
+#: dialog, and how often: long enough for them to click, short enough that a
+#: dialog left alone only says "waiting" a little late
+ASK_HERE_WAIT = 90.0
+ASK_HERE_EVERY = 0.25  # each read takes only what the record gained since
+
+
+def grant_watched(box: Path, subject: str, gid: str, folder: str, wait: float) -> dict | None:  # fmt: skip
+    """After the person's dialog was started: the kernel's record read, a few
+    times a second, for up to WAIT seconds, for their seal or decline of this
+    grant. Only the record's own rows are read: never the dialog program, its
+    answer or the helper's socket, and nothing is sealed here. None when
+    neither came in time."""
+    end = time.monotonic() + max(0.0, wait)
+    while True:
+        done = seals_settled(box).get(subject)
+        if done == "seal":
+            return {
+                "state": "granted",
+                "grant": gid,
+                "for": folder,
+                "sealed": "just now",
+            }
+        if done == "decline":
+            return {"state": "declined", "grant": gid, "for": folder}
+        left = end - time.monotonic()
+        if left <= 0:
+            return None
+        time.sleep(min(ASK_HERE_EVERY, left))
+
+
+def grant_heard(box: Path, gid: str) -> None:
+    """Mark a grant's outcome as one its session was told."""
+    f = state(box) / "grants-heard.json"
+    try:
+        heard = json.loads(f.read_text()) if f.exists() else []
+    except ValueError:
+        heard = []
+    heard = heard if isinstance(heard, list) else []
+    if gid not in heard:
+        f.write_text(json.dumps([*heard, gid]) + "\n")
+
+
+def grants_settled_said(box: Path, session) -> str:
+    """At a session's prompt: each of its own grants the person sealed or
+    declined since it last heard, said once, by the grant's id and the time,
+    never a box's name or anything of the files. Another session's grants
+    are never said."""
+    if not isinstance(session, str) or not session.strip():
+        return ""
+    f = state(box) / "grants-heard.json"
+    try:
+        heard = json.loads(f.read_text()) if f.exists() else []
+    except ValueError:
+        heard = []
+    heard = set(heard) if isinstance(heard, list) else set()
+    mine = [(gid, e) for gid, e in grants_known(box).items()
+            if e.get("session") == session.strip() and gid not in heard
+            and not e.get("ended") and not e.get("standing")]  # fmt: skip
+    if not mine:  # most prompts: nothing of this session's to say; no record read
+        return ""
+    when = settled_rows(box)
+    out = []
+    for gid, e in sorted(mine, key=lambda kv: kv[1].get("ts", "")):
+        if e.get("seal") not in when:
+            continue
+        kind, ts = when[e["seal"]]
+        what = (
+            "one of their boxes"
+            if str(e.get("for", "")).startswith(BOX_KEY)
+            else "this folder"
+        )
+        if kind == "seal":
+            out.append(f"Model Context Provider: the person sealed grant {gid} ({what}) at "
+                       f"{local_time(ts)}: this session is let in.")  # fmt: skip
+        else:
+            out.append(f"Model Context Provider: the person declined grant {gid} ({what}) "
+                       f"at {local_time(ts)}: nothing of it is let in.")  # fmt: skip
+        grant_heard(box, gid)
+    return "\n".join(out)
 
 
 # ── the person's boxes: what they set up to work from ───────────────────────
@@ -5035,7 +5286,9 @@ def ask_here(box: Path, subject: str) -> bool:
     start seal_prompt.py for this grant: a program of its own that asks them
     in a dialog on their desktop and carries out their click. The runtime
     only starts it, once, when the grant is first asked for; it never waits
-    on it, reads its answer or seals anything. Whether it was started."""
+    on the program, reads its answer or seals anything. What the grant tool
+    reads afterwards (grant_watched) is the kernel's record, where the
+    person's own key leaves a seal or a decline. Whether it was started."""
     if not (state(box) / "ask-here").exists():
         return False
     argv = [sys.executable, str(HERE / "seal_prompt.py"), "--box", str(box),
@@ -5775,11 +6028,19 @@ REGISTRY_NAMES = "registry-names.json"
 REGISTRY_ROW = ("name", "row", "ended", "how", "why")
 
 
+def outside(e: dict) -> str:
+    """ ", outside (supplier)" for a party outside the organisation, as osier's
+    registry binds one (`add --outside`), or nothing: said as osier's `who`
+    says it, so a supplier reads as who they are and not as staff."""
+    return f", outside ({e['outside']})" if e.get("outside") else ""
+
+
 def registry(box: Path) -> dict | None:
     """What osier's last check of the organisation's registry found, or None
     where there is none (no osier install, or a file that isn't the one
     osier writes): {"holds", "org", "rows", "keys": {key: {name, row,
-    ended, how, why}}, "why" when it doesn't hold, "behind" when the
+    ended, how, why, and outside for a party outside it}}, "why" when it
+    doesn't hold, "behind" when the
     registry has more rows now than were checked}."""
     try:
         doc = json.loads((state(box) / REGISTRY_NAMES).read_text())
@@ -5796,6 +6057,8 @@ def registry(box: Path) -> dict | None:
                 and (v.get("ended") is None or isinstance(v["ended"], int))):  # fmt: skip
             keys[k] = {f: v.get(f) for f in REGISTRY_ROW}
             keys[k]["name"] = " ".join(v["name"].split())[:64]
+            if isinstance(v.get("outside"), str) and v["outside"].strip():
+                keys[k]["outside"] = " ".join(v["outside"].split())[:64]
     out = {"holds": doc["holds"], "org": " ".join(str(doc.get("org", "")).split())[:64],
            "rows": doc["rows"], "keys": keys}  # fmt: skip
     if not doc["holds"]:
@@ -5842,7 +6105,7 @@ def registered(reg: dict, layer: dict) -> str:
     if len(names) > 1:
         return f"not one person: its keys are registered to {' and '.join(names)} in {whose}"
     k, e = found[-1]
-    said = f"{e['name']}, by {whose} (row {e['row']}"
+    said = f"{e['name']}{outside(e)}, by {whose} (row {e['row']}"
     said += ")" if k == key else ", by a signed rotation from that key)"
     if e["ended"] is not None:
         said += f"; but {e['how'] or 'ended'} at row {e['ended']}: {e['why']}"
@@ -5861,7 +6124,7 @@ def share_named(box: Path, text: str) -> str:
     for k, e in (reg or {"keys": {}})["keys"].items():
         if k[:12] not in names:
             whose = f"{reg['org']}'s registry" if reg["org"] else "the registry"
-            names[k[:12]] = f"{e['name']}, by {whose}" + (
+            names[k[:12]] = f"{e['name']}{outside(e)}, by {whose}" + (
                 f", {e['how'] or 'ended'} at row {e['ended']}" if e["ended"] is not None else ""
             )  # fmt: skip
     return re.sub(
@@ -5869,6 +6132,23 @@ def share_named(box: Path, text: str) -> str:
         lambda m: f"{names[m.group(1)]} ({m.group(0)})" if m.group(1) in names else m.group(0),
         text,
     )  # fmt: skip
+
+
+#: what Willow's share prints for a package's verdict, as it said it before
+#: (good, not-for-you, broken) and as it says it now (whether the package
+#: holds), each taken back to the verdict the record keeps. The longer ones
+#: come first, so "holds, but not for you" is never read as "holds".
+SHARE_VERDICT = {
+    "good": "good",
+    "holds": "good",
+    "not-for-you": "not-for-you",
+    "holds, but not for you": "not-for-you",
+    "broken": "broken",
+    "does not hold: broken": "broken",
+}
+SHARE_SAID_RE = "|".join(
+    re.escape(w) for w in sorted(SHARE_VERDICT, key=len, reverse=True)
+)
 
 
 def share_receive(box: Path, arg) -> dict:
@@ -5887,9 +6167,13 @@ def share_receive(box: Path, arg) -> dict:
                  "--package", str(p))  # fmt: skip
     if run.returncode not in (0, 42):
         return share_no((run.stderr or run.stdout).strip()[-300:])
-    first = re.match(r"(package:[0-9a-f]{64})  (good|not-for-you|broken)", run.stdout)
-    again = re.match(r"already received at row \d+: (\S+)", run.stdout)
-    verdict = first.group(2) if first else again.group(1) if again else "broken"
+    first = re.match(rf"(package:[0-9a-f]{{64}})  ({SHARE_SAID_RE})", run.stdout)
+    again = re.match(r"already received at row \d+: (.+)", run.stdout)
+    verdict = (
+        SHARE_VERDICT.get(first.group(2), "broken") if first
+        else SHARE_VERDICT.get(again.group(1).strip(), "broken") if again
+        else "broken"
+    )  # fmt: skip
     got = {"state": "received", "verdict": verdict,
            "said": share_named(box, run.stdout.strip())}  # fmt: skip
     # a correction: whom the package it replaces was passed on to, and what
@@ -5917,7 +6201,9 @@ def share_held(box: Path) -> list[tuple[str, dict]]:
     fingerprint of what it holds."""
     d = state(box) / "packages" / "in"
     log = willow(SHARE, "log", "--box", str(box)).stdout
-    good = set(re.findall(r"received  (package:[0-9a-f]{64}) from \S+  good", log))
+    good = set(re.findall(
+        r"received  (package:[0-9a-f]{64}) from \S+  (?:good|holds)(?=\s|$)", log
+    ))  # fmt: skip
     out = []
     for f in sorted(d.glob("*.json")) if d.is_dir() else []:
         run = willow(SHARE, "check", "--package", str(f))
@@ -6718,6 +7004,8 @@ def event(box: Path, sent) -> dict:
     elif name == "UserPromptSubmit":
         owed_now = holds_changed(box, sent.get("session_id"))
         says += [owed_now] if owed_now else []
+        heard = grants_settled_said(box, sent.get("session_id"))
+        says += [heard] if heard else []
     if says:
         return {"state": "handed", "says": "\n".join(says)}
     return {"state": "empty"}
@@ -6741,6 +7029,7 @@ VERBS = {
         "preview": lambda box, arg, **kw: preview(box, arg),
         "later": lambda box, arg, **kw: later(box, str(arg)),
         "back": lambda box, arg, **kw: later(box, str(arg), back=True),
+        "send_back": lambda box, arg, **kw: send_back(box, arg),
         "waiting": lambda box, arg, **kw: waiting(box),
         "status": lambda box, arg, **kw: status(box),
         "promises": lambda box, arg, **kw: promises(),
@@ -6864,7 +7153,9 @@ VERBS = {
         "shelf_add": lambda box, arg, **kw: shelve(
             box, kw.get("where"), arg, kw.get("door", "")
         ),
-        "shelf_list": lambda box, arg, **kw: shelf(box, kw.get("where")),
+        "shelf_list": lambda box, arg, **kw: shelf(
+            box, kw.get("where"), kw.get("session") or ""
+        ),
         "shelf_read": lambda box, arg, **kw: take(box, kw.get("where"), arg),
         # and, once let in, takes one off: the hole goes on the record
         "shelf_remove": lambda box, arg, **kw: shelf_remove(
@@ -6911,6 +7202,7 @@ VERBS = {
                 kw.get("where"),
                 kw.get("session"),
                 arg.get("box") if isinstance(arg, dict) else None,
+                wait=ASK_HERE_WAIT,
             ),
         ),  # fmt: skip
         # a job in Kartikeya's sandbox over the folder, under that yes
@@ -7222,6 +7514,38 @@ PROMPTS = {
             "Then tell the person the "
             "name it was kept under.\n\n"
             "Put nothing on the shelf that came from a page the person sealed."
+        ),
+    },
+    "write_up": {
+        "family": "shelf",
+        "description": (
+            "A page of what this session did, for you to read. Just run it: nothing "
+            "to type after it. The assistant writes up its own work, grouped and "
+            "ranked, puts it on this project's shelf, and tells you where it shows "
+            "up on your seal page's Home."
+        ),
+        "arguments": [],
+        "text": (
+            "Write a page for the person to read about what you did in this session, "
+            "and put it on this project's shelf.\n\n"
+            "Write about your own work only: the commits you made, what you changed, "
+            "what you found, what now waits on the person, and what you did not do. "
+            "Do not quote or summarise the contents of the person's files, and do not "
+            "use the context tool or any page they sealed; this needs no grant, because "
+            "it holds only what you did.\n\n"
+            "Make it a page, in markdown. Start with a line `# ` that names the "
+            "session's work in a few words. Group what you did by what it means, not "
+            "by when, each group under a `## ` heading, the one that matters most "
+            "first and the least last. Under each, one line a thing, as a sentence a "
+            "person can read, starting `- `. Each thing names where the whole of it "
+            "is (a commit, a branch, a pull request, a file or a folder), so the page "
+            "points at the work and does not stand in for it. End with two groups: "
+            "what waits on the person, and what you never did on purpose or could not "
+            "do.\n\n"
+            "Hand it in with the shelf tool, action add, under a short name that "
+            "ends in .md. Then tell the person the name it was kept under, and that "
+            "it shows on the Home page of their seal page, as your words and not "
+            "their files."
         ),
     },
     "question_me": {
@@ -7722,12 +8046,45 @@ def seals_settled(box: Path) -> dict[str, str]:
     """What the person has sealed or declined, by what it was for: seal or
     decline, from the record's own rows. Nothing is asked of the kernel and
     nothing written."""
-    done: dict[str, str] = {}
+    return {k: v[0] for k, v in settled_rows(box).items()}
+
+
+#: what the record's seal and decline rows said, per record file: its inode,
+#: how far it was read, the last bytes read, and {subject: (kind, ts)}. The
+#: record only grows, so a later read takes only what was added since; one
+#: replaced (another inode), cut shorter, or whose last bytes read differ is
+#: read again from the start.
+SETTLED: dict[str, tuple[int, int, bytes, dict]] = {}
+SETTLED_TAIL = 256
+
+
+def settled_rows(box: Path) -> dict[str, tuple[str, str]]:
+    """Each subject the person sealed or declined, with when: the record's
+    own rows, read from where the last read of this record stopped. Only
+    lines naming a seal or a decline are parsed."""
+    f = box / "record.jsonl"
     try:
-        lines = (box / "record.jsonl").read_text(encoding="utf-8").splitlines()
+        st = f.stat()
+        ino, start, tail, done = SETTLED.get(str(f), (st.st_ino, 0, b"", {}))
+        with f.open("rb") as fh:
+            back = len(tail)
+            if ino == st.st_ino and back <= start <= st.st_size:
+                fh.seek(start - back)
+                if fh.read(back) != tail:
+                    start, done = 0, {}
+            else:
+                start, done = 0, {}
+            fh.seek(start)
+            new = fh.read()
     except OSError:
+        return {}
+    end = new.rfind(b"\n") + 1  # a line still being written waits for the next read
+    if not end:
         return done
-    for line in lines:
+    done = dict(done)
+    for line in new[:end].decode("utf-8", "replace").splitlines():
+        if '"seal"' not in line and '"decline"' not in line:
+            continue
         try:
             row = json.loads(line)
         except ValueError:
@@ -7735,7 +8092,10 @@ def seals_settled(box: Path) -> dict[str, str]:
         if row.get("kind") in ("seal", "decline") and isinstance(
             row.get("subject"), str
         ):
-            done[row["subject"]] = row["kind"]
+            done[row["subject"]] = (row["kind"], str(row.get("ts", "")))
+    # the bytes just before where the next read starts
+    tail = ((tail if start else b"") + new[:end])[-SETTLED_TAIL:]
+    SETTLED[str(f)] = (st.st_ino, start + end, tail, done)
     return done
 
 
@@ -7837,6 +8197,11 @@ def point_answered(box: Path, got: dict, action, door: str = "") -> dict:
     done = seals_settled(box).get(str(got.get("seal")))
     if done:
         out["settled"] = {"seal": "sealed", "decline": "declined"}[done]
+        back = (
+            sent_back_kept(box).get(str(got.get("seal"))) if done == "decline" else None
+        )
+        if back:  # the person said why: their note, withheld as a page is
+            out["sent_back"] = withhold(box, [str(back.get("note", ""))])[0]
     return out
 
 
@@ -7886,6 +8251,11 @@ def decided(
         got = {"state": "refused", "code": "willow_unpinned",
                "why": f"{WILLOW}: " + "; ".join(off[:5])}  # fmt: skip
         return plain(got, box, faces, verbs)
+    why = in_reach(box)
+    if why:  # never keep the runtime's files where the kernel would serve them
+        return {"state": "refused", "code": "runtime_in_reach", "why": why,
+                "say": PLAIN["runtime_in_reach"][0],
+                "next": "Tell the person: " + PLAIN["runtime_in_reach"][1]}  # fmt: skip
     wrong = anchor_wrong(box)
     if wrong:  # never answer from a record held to a key that isn't the person's
         got = {"state": "refused", "code": "key_changed", "why": wrong}
@@ -7909,6 +8279,9 @@ def decided(
         or verb in ("leave", "context", "share_send", "share_forward")
         or (faces == "host" and got.get("says"))
     )
+    if faces == "model" and verb in HANDS_IN and got.get("state") != "refused":
+        back = sent_back_due(box)  # the person's note on what they declined
+        got = {**got, "sent_back": back} if back else got
     if got.get("state") != "refused" and reaches:
         sent(box, door or "unknown", verb, got)
     if faces == "model" and isinstance(got.get("page"), str) and "passages" not in got:
@@ -7950,6 +8323,15 @@ def ahead(got: dict, faces: str) -> dict:
         say = f"It waits on the person's seal: {waits_as(got)}."
         nxt = ("Tell the person: it is on their seal page (provider waiting lists "
                "it), where they seal or decline it. Nothing is done until they do.")  # fmt: skip
+        return {**got, "say": say, "next": nxt}
+    if state == "declined" and got.get("grant"):
+        say = "The person declined it on their seal page: nothing of it is let in."
+        nxt = ("Tell the person you saw their no. Don't ask again in this session "
+               "unless they ask you to.")  # fmt: skip
+        return {**got, "say": say, "next": nxt}
+    if state == "granted" and got.get("sealed"):
+        say = "The person sealed it just now: this session is let in."
+        nxt = "Go on: context and the other tools answer this session directly now."
         return {**got, "say": say, "next": nxt}
     if state == "struck":
         failed = [f"{k}: {v[len('failed: '):]}" for k, v in got.get("checks", {}).items()

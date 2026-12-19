@@ -35,22 +35,30 @@ and prints the line to start the page on them.
   calm and green when nothing does ("Nothing needs you."), full and
   catkin-coloured with the count when something waits ("1 thing needs
   you."). Under it, each thing that waits, as a card with its buttons.
+- **What your assistant wrote up**, under what waits on you and never
+  above it: when a session has put a page on its project's shelf (a name
+  ending in `.md`; `shelf add`, no seal), one line a project, newest first,
+  three at most: "Your assistant wrote up garden: *its first `# ` line, or
+  the page's name*", when, which session, and the way in. It says whose
+  words they are (the assistant's, about its own work, not your files) and
+  is not on the page at all while there is none. The `write_up` prompt, in
+  your assistant's menu, is how you ask for one in plain words.
 - **Who can read your files now**: each assistant session you let in, by
   its project folder and since when, with **Stop**. Stop is the runtime's
   `stop` on that session's grant: it can't read your files any more, a
   new session asks again, and no key is needed. A grant you declined is
-  never listed here. A project you allowed **from now on** is listed too,
+  never listed here. A project you signed for **from now on** is listed too,
   with its own Stop, which ends it for every session there.
-- **Allow from now on.** The third time you allow a session in the same
+- **Sign: from now on.** The third time you let a session in in the same
   project, and every third time after, the session's card says how many
-  times you have, and offers **Allow from now on** beside **Allow for this
-  session**. That one click seals two things: a yes for the project
+  times you have, and offers **Sign: from now on** beside **Sign: let this
+  session read**. That one click seals two things: a yes for the project
   (`grants/standing-ID.md`, its words naming the folder and the stacks
   beside your box as they are now), and this session's own grant. Each
   later session working there is let in when it starts, with nothing
   proposed. It ends with Stop, or by itself when a stack beside your box
   changes, and the next session is asked again. A decline is never
-  counted. Allowed for the session alone, the offer stays as its own card,
+  counted. Signed for the session alone, the offer stays as its own card,
   **A project you keep allowing**, until you answer it.
 - **What has left lately**: the last five lines of what has left, newest
   first, and a link to all of it on **What you've shared**.
@@ -70,7 +78,7 @@ filling with what needs you, your projects on the orbit round her (each
 folder a session asked from, lit while an assistant can read your files
 there; click a lit one to find its Stop), and the page's own cards out in
 the air round her, small. A card that waits on you shows its plain line
-and **Allow** and **Not now**; double-click it, or its **open**, to pull it
+and **Sign** and **Not now**; double-click it, or its **open**, to pull it
 apart: the passages, **Decline**, and exactly what you'd be sealing. Drag a
 card where you like and it stays there; flick a card you only read to the
 right edge to set it aside, and click its spine to bring it back. A card
@@ -92,16 +100,21 @@ folder an assistant session works in: a repository, a box, the folder its
 shelf is for. Click one on the orbit, or drag it onto Willow (mockup 10's
 "a project on Willow"), and it comes out first as a small card in the air:
 its name and where it stands in a line (how many things wait on your
-Allow, whether an assistant can read there, what is to do, what is on its
+signature, whether an assistant can read there, what is to do, what is on its
 shelf). Pull the card apart for the rest, worked right there; it stays out
 while you add, drop or stop. **Go in** and Willow moves to the corner while
 the project opens as a room of its own (mockup 10's "one project"):
 whether an assistant can read your files there now, with Stop, or asks to,
-with Allow; **To do here**, where you add something for your assistant to
-do (it waits for your Allow; then a session working in that project can
+with Sign; **To do here**, where you add something for your assistant to
+do (it waits for your signature; then a session working in that project can
 take it up) and drop what is no longer wanted, with no key; and **From
 your assistant**, what a session left on the project's shelf, each thing
-shown as its words and never as your files. `Esc` or "Back to the room"
+shown as its words and never as your files. A thing named `.md` is read as
+a page (`# ` and `## ` lines as headings, `- ` and `1. ` lines as lists,
+`**bold**` and `` `code` `` as themselves, a blank line between paragraphs);
+anything else is shown as it is. Every character an assistant wrote is
+escaped before any of that is made, so its words are never markup of their
+own, and nothing on a shelf is ever made into a link. `Esc` or "Back to the room"
 returns. Without the page's script, the same room is `/project?f=FOLDER`.
 
 **Coming up, and to do** sits in the room by itself: the dates in your
@@ -133,15 +146,15 @@ Each thing that waits is shown as what it is:
   you keep it. A sentence from before this was kept says its checks aren't
   on record, not that it passed;
 - **a task to do**: its words, who proposed it and for which project, with
-  **Allow: do this**, which grants it nothing else.
+  **Sign: do this**, which grants it nothing else.
 
 Under each, "Exactly what you'd be sealing" unfolds the bytes your key
 signs, and three buttons:
 
 | Button | What it does |
 |---|---|
-| **Allow** | your yes: the kernel's own `seal`, proved with your key. Each says what it allows ("Allow: share this page", "Allow for this session") |
-| **Decline** | the kernel's own `decline`, proved with your key, and final; it asks for a tick first |
+| **Sign** | your yes: the kernel's own `seal`, proved with your key. Each says what it does after the colon ("Sign: share this page", "Sign: let this session read"); an answer's says the file it writes, or that it replaces one you signed before ("Sign: writes decisions/van.md", "Sign: replaces decisions/van.md") |
+| **Decline** | the kernel's own `decline`, proved with your key, and final; it asks for a tick first. A note beside it (if you like) is sent back to whoever proposed it: kept beside your record, never on it, and given withheld, once, with the next thing a model hands in. It opens nothing again: a changed one is a new proposal |
 | **Not now** | nothing on your record and no key: it still waits, and you aren't told about it again until you bring it back |
 
 A second page, **What you've shared**, lists every page you were asked to
