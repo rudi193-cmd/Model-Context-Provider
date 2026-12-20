@@ -1559,6 +1559,8 @@ def decide(box: Path, act: str, subject: str) -> dict:
         )
     if act in ("desk_add", "desk_drop"):  # the person's desk: by where things live
         return runtime.call(box, act, subject, door="page")
+    if act == "since_seen":  # the person's word that they have looked
+        return runtime.call(box, "since_seen", door="page")
     if act == "task_drop":  # the runtime's: it only narrows what a model is given
         if subject not in runtime.tasks_known(box):
             return {"state": "refused", "why": "that isn't a task here"}
@@ -2350,6 +2352,9 @@ def page(
               for w in now]  # fmt: skip
     parts.append(wrote_up_card(box, token))
     parts.append(desk_card(box, token))
+    # the desk over their boxes, only where they listed some
+    if runtime.person_boxes(box):
+        parts.append(since_placeholder())
     parts.append(coming_placeholder())
     parts.append(reading_card(box, token))
     parts.append(lately_card(box))
@@ -2590,6 +2595,70 @@ def coming_card(box: Path) -> str:
         "<p>Nothing dated in your files for the next two weeks, and nothing marked to do.</p>"
     )
     return f'<section class="card coming"><p class="kind">Coming up, and to do</p>{body}</section>'
+
+
+def since_said(b: dict) -> list[str]:
+    """One box's news as the person reads it, each a short phrase."""
+    said = []
+    if b["first"]:
+        said.append(f"{b['files']}{'+' if b['more'] else ''} files, not looked at yet")
+    for k, word in (("new", "new"), ("edited", "changed"), ("gone", "gone")):
+        if b[k]:
+            said.append(f"{b[k]} file{'s' * (b[k] != 1)} {word}")
+    if b["waits"]:
+        said.append(f"{b['waits']} wait{'s' * (b['waits'] == 1)} on your seal")
+    n = b["coming_up"]["count"]
+    if n:
+        said.append(f"{n} date{'s' * (n != 1)} coming up")
+    n = b["todo"]["count"]
+    if n:
+        said.append(f"{n} marked to do")
+    if b["ran"] is not None:
+        said.append("its stack ran today" if b["ran"] == 0
+                    else f"its stack last ran {b['ran']} day{'s' * (b['ran'] != 1)} ago")  # fmt: skip
+    return said
+
+
+def since_card(box: Path, token: str) -> str:
+    """Since you last looked: each of the person's boxes where something
+    happened, one line each, and nothing about the ones where nothing did.
+    Read by code from the boxes, written in none of them; "I've looked"
+    keeps where things stand, so next time says only what came after."""
+    got = runtime.call(box, "since", door="page")
+    if got.get("state") != "listed":
+        return ""  # no boxes listed: Home is as it was
+    news = [b for b in got["boxes"] if b["news"]]
+    quiet = len(got["boxes"]) - len(news)
+    rows = []
+    for b in news:
+        dates = "".join(
+            f"<li class='soft'>{esc(ln)}</li>" for ln in b["coming_up"]["lines"]
+        )
+        rows.append(
+            f'<li><a href="/box?p={urllib.parse.quote(b["name"].split("/")[0])}">'
+            f"<b>{esc(b['name'])}</b></a>: {esc(' · '.join(since_said(b)))}"
+            + (f'<ul class="plain">{dates}</ul>' if dates else "")
+            + "</li>"
+        )
+    when = (f"since {esc(got['looked'][:16].replace('T', ' '))} UTC" if got.get("looked")
+            else "since you set them up")  # fmt: skip
+    body = (f'<ul class="plain">{"".join(rows)}</ul>' if rows
+            else "<p>Nothing new in your boxes.</p>")  # fmt: skip
+    if quiet and rows:
+        body += f'<p class="soft">Nothing new in {quiet} other box{"es" * (quiet != 1)}.</p>'
+    return (
+        f'<section class="card since"><p class="kind">Since you last looked, {when}</p>'
+        f"{body}{button(token, 'since_seen', 'all', 'I’ve looked')}</section>"
+    )
+
+
+def since_placeholder() -> str:
+    """Home's place for the desk: filled after the page opens, since it reads
+    every box; without the page's script, a link to it."""
+    return (
+        '<section class="card since" data-load="/since"><p class="kind">Since you last '
+        'looked</p><p><a href="/since">What happened in your boxes</a></p></section>'
+    )
 
 
 def coming_placeholder() -> str:
@@ -3097,7 +3166,7 @@ def shell(box: Path, token: str, at: str, parts: list[str], head: str = "") -> s
     """Any page, whole: Home, the Workshop and the strip to go to, and a way
     to stop; on a Workshop page, its pages too. Then the page's name (or
     Home's own head), what it holds, and whose record it is."""
-    titles = {"/": "Home", "/project": "Project", "/box": "Box", "/coming": "Coming up",
+    titles = {"/": "Home", "/project": "Project", "/box": "Box", "/since": "Since you last looked", "/coming": "Coming up",
               "/beside": "Beside each other", "/file": "A file",
               "/files": "Your files", "/desk": "Asked of your desk",
               **WORKSHOP}  # fmt: skip
@@ -3596,6 +3665,13 @@ def handler(box: Path, secret: str):
                 note, Page.note = Page.note, ("", "")
                 return self.say(200, page(box, secret, note, asked))
             query = urllib.parse.parse_qs(url.query)
+            if url.path == "/since":  # every listed box is read: asked apart
+                self.server.last = time.monotonic()
+                if self.wants_json():
+                    return self.json(200, {"html": since_card(box, secret)})
+                return self.say(
+                    200, shell(box, secret, "/since", [since_card(box, secret)])
+                )
             if url.path == "/coming":  # the reports read the whole folder: asked apart
                 self.server.last = time.monotonic()
                 if self.wants_json():
